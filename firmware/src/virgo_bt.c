@@ -124,6 +124,10 @@ static void bt_boot(void)
     bt_held_boot = (uint8_t)(store.bt_auto && bt_rf_src != BLE_RF_NONE && !ble_boot_radio(1, bootguard.failed, 1));
 }
 
+/* 0.7: with BLUETOOTH OFF and the ANTENNA on, BLE's interrupts stay held (Mariotronics 1.20: Wi-Fi shares the radio,
+ * and BLE's interrupts with Bluetooth off could crash the stack) */
+static uint8_t bt_on;
+static void bt_irqs_release(void) { fm1_ble_irqs_hold(!bt_on && ant_started == 1 ? 1 : 0); }
 static int bt_radio_start(void)                 /* the first ON: the radio, the baseband, the stack, advertising */
 {
     uint8_t a[6], rnd;
@@ -144,12 +148,12 @@ static int bt_radio_start(void)                 /* the first ON: the radio, the 
     ble_hw_wl82_start(&bt_use);
     ble_enable(1);                              /* advertising too: a computer may connect to GRANA as well */
     irq_restore(f);
-    fm1_ble_irqs_hold(0);
+    bt_irqs_release();
     bt_up = 1;
     return 1;
 }
 
-static uint8_t bt_on;                           /* BLUETOOTH, now (AVVIO: ON by itself at power-on) */
+/* (bt_on, above)                                   BLUETOOTH, now (AVVIO: ON by itself at power-on) */
 static uint32_t bt_state(void)
 {
     uint8_t cs;
@@ -172,7 +176,7 @@ static void bt_set(uint32_t on)
     fm1_ble_irqs_hold(1);
     if (!on) { ble_ll_scan(0); ble_central_cancel(); bt_scan_on = 0; }
     ble_enable((int)on);
-    fm1_ble_irqs_hold(0);
+    bt_irqs_release();
     if (!on) bt_lost = 1;
 }
 
@@ -182,7 +186,7 @@ static void bt_scan(int on)                     /* CERCA: 10 s of the nearby dev
     fm1_ble_irqs_hold(1);
     if (on && ble_central_state() == BLE_CS_CONNECTING) ble_central_cancel();
     ble_ll_scan(on);
-    fm1_ble_irqs_hold(0);
+    bt_irqs_release();
     bt_scan_on = (uint8_t)(on != 0);
     if (on) { ble_scan_clear(&bt_found); bt_scan_t0 = fm1_ms; }
 }
@@ -203,7 +207,7 @@ static void bt_connect_to(const uint8_t a[6], uint8_t rnd)
     fm1_ble_irqs_hold(1);
     (void)ble_central_connect(&p);
     bt_tries++;
-    fm1_ble_irqs_hold(0);
+    bt_irqs_release();
     bt_try_t0 = fm1_ms ? fm1_ms : 1u;
 }
 
@@ -303,7 +307,7 @@ static void bt_step(void)
     } else if (store.bt_dev_ok && !bt_scan_on) {   /* the remembered controller: initiating 8 s, a pause of 2 s, again */
         uint8_t cs = ble_central_state();
         if (cs == BLE_CS_CONNECTING && bt_try_t0 && fm1_ms - bt_try_t0 > 8000u) {
-            fm1_ble_irqs_hold(1); ble_central_cancel(); fm1_ble_irqs_hold(0);
+            fm1_ble_irqs_hold(1); ble_central_cancel(); bt_irqs_release();
             bt_try_t0 = 0; bt_wait_t0 = fm1_ms ? fm1_ms : 1u;
             bt_fail = BTF_TIMEOUT; bt_fail_code = 0; dirty_hdr = 1;
         } else if (cs == BLE_CS_IDLE && bt_was_cs != BLE_CS_IDLE) {   /* an attempt ended without a link: why */
@@ -398,7 +402,7 @@ static void bt_confirm(void)                    /* OCT+ on the BLUETOOTH page: D
         bt_fail = BTF_NONE; bt_tries = 0;
         settings_touch();
         if (bt_scan_on) bt_scan(0);
-        if (ble_connected()) { fm1_ble_irqs_hold(1); ble_central_cancel(); fm1_ble_irqs_hold(0); }
+        if (ble_connected()) { fm1_ble_irqs_hold(1); ble_central_cancel(); bt_irqs_release(); }
         bt_wait_t0 = 0; bt_try_t0 = 0;
         bt_sel = 0;
         learn_say("COLLEGO A ", store.bt_dev_name);
@@ -409,7 +413,7 @@ static void bt_confirm(void)                    /* OCT+ on the BLUETOOTH page: D
         store.bt_dev_ok = 0; store.bt_dev_name[0] = 0; store.bt_bonded = 0;
         bt_fail = BTF_NONE; bt_tries = 0;
         settings_touch();
-        fm1_ble_irqs_hold(1); ble_central_cancel(); fm1_ble_irqs_hold(0);
+        fm1_ble_irqs_hold(1); ble_central_cancel(); bt_irqs_release();
         bt_sel = 0;
         learn_say("DISPOSITIVO DIMENTICATO", 0);
     }
@@ -470,4 +474,12 @@ static void bt_strip(char *t)                   /* the tabs' strip on the BLUETO
         for (k = 1; k < 4u; k++) { *e++ = ' '; *e++ = HX[(bt_in_last >> (8u * k + 4u)) & 15u]; *e++ = HX[(bt_in_last >> (8u * k)) & 15u]; }
         *e = 0;
     }
+}
+
+/* 0.7 ANTENNA: the radio for Wi-Fi. Bluetooth's start-up, then with BLUETOOTH OFF BLE off and its interrupts held */
+static int ant_radio_up(void)
+{
+    if (!bt_up && !bt_radio_start()) return 0;
+    if (!bt_on) { fm1_ble_irqs_hold(1); ble_ll_scan(0); ble_central_cancel(); ble_enable(0); }
+    return 1;
 }

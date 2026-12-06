@@ -1154,8 +1154,8 @@ static void draw_mod(void)
     char s[32], *e;
     mh[w][mh_w[w]++ % 110u] = (int16_t)(vis_msrc[w] >> 1);
     draw_vbg(VIS_H);
-    vg_text(6, 14, &F_SM, MSRCN[src % 10u], C_TXT, 256);
-    vg_text_al(234, 14, &F_SM, MDSTN[dst % 11u], C_TXT, 256, 2);
+    vg_text(6, 14, &F_SM, MSRCN[src % NMSRC], C_TXT, 256);
+    vg_text_al(234, 14, &F_SM, MDSTN[dst % NMDST], C_TXT, 256, 2);
     vg_text_al(120, 14, &F_SM, "\x80", c, 256, 1);
     vg_rect(x0, mid, n, 1, 0xFFFFFF, 20);
     for (i = 0; i < 110u; i++) ys[i] = (int16_t)(mid * 16 - (int32_t)mh[w][(mh_w[w] + i) % 110u] * 40 * 16 / 16384);
@@ -1178,7 +1178,7 @@ static void draw_mod(void)
         e = cat(s, "LFO "); e = cat(e, LSHN[par[P_LSHAPE] & 3u]); e = cat(e, "  ");
         if (mhz < 1000u) { e = cat_u(e, mhz); cat(e, " mHz"); } else { e = cat_d1(e, mhz / 100u); cat(e, " Hz"); }
         vg_text(6, 126, &F_XS, s, C_DIM, 256);
-    } else vg_text(6, 126, &F_XS, src >= 1u && src <= 6u ? "dall'evento che suona" : src == 8u ? "un valore nuovo a ogni evento" : src == 9u ? "la forza del tasto" : "", C_FAINT, 256);
+    } else vg_text(6, 126, &F_XS, src >= 1u && src <= 6u ? "dall'evento che suona" : src == 8u ? "un valore nuovo a ogni evento" : src == 9u ? "la forza del tasto" : src >= 10u ? "dall'antenna WiFi (pagina ANTENNA, ENV)" : "", C_FAINT, 256);
 }
 /* ---- 0.4: FINALE, RIVERBERO, DEJA VU, RADIO */
 static void draw_finale(void)
@@ -1294,7 +1294,7 @@ static int32_t dial_x(int32_t pos8) { return 10 + pos8 * 220 / 25600; }   /* the
 static void draw_radio(void)
 {
     uint32_t c = PG_ACC[PG_RADIO], i, rr = (fm1_ms * 2654435761u) | 1u;
-    int32_t r = par[P_RADIO], dial = (int32_t)par[P_DIAL] * 256, f = r ? vis_found : 0, yb = 92, nx;
+    int32_t r = par[P_RADIO], dial = vis_dial, f = r ? vis_found : 0, yb = 92, nx, am = ant_started == 1 ? (int32_t)(par[P_ANT] & 3u) : 0;
     static const uint16_t MCP[5] = {10, 30, 100, 300, 1000};
     static const char *const MCN[5] = {"1", "3", "10", "30", "100"};
     char s[32], *e;
@@ -1322,6 +1322,11 @@ static void draw_radio(void)
         vg_rect(dial_x(vs[i].e.station) - 1, yb - h, 3, h, 0xFFFFFF, 220);
         vg_glow(dial_x(vs[i].e.station) * 16, (yb - h) * 16, 5, c, 200);
     }
+    if (am >= 2) for (i = 0; i < ant_count; i++) {   /* 0.7: the networks the antenna hears, stations of their own */
+        int32_t x = dial_x((int32_t)ant_st[i].pos * 256), on = (int32_t)i == ant_pick, a = fm1_ms - ant_st[i].last < 5000u ? (on ? 256 : 120) : 40;
+        vg_line(x * 16, (yb + 2) * 16, (x - 3) * 16, (yb + 7) * 16, 0x8CFFE6, (uint32_t)a);
+        vg_line(x * 16, (yb + 2) * 16, (x + 3) * 16, (yb + 7) * 16, 0x8CFFE6, (uint32_t)a);
+    }
     nx = dial_x(dial);                               /* the needle */
     vg_rect(nx - 1, 22, 3, yb - 18, 0xFF5A40, 230);
     vg_glow(nx * 16, 24 * 16, 6, 0xFF5A40, 200);
@@ -1335,7 +1340,58 @@ static void draw_radio(void)
     }
     value_text(P_DIAL, s);
     e = s; (void)e;
-    vg_text(6, 126, &F_XS, s, 0xFF8A70, 256);
+    if (am >= 2) {                                   /* 0.7: who moves the needle */
+        e = cat(s, am == 2 ? "ANTENNA: " : "MISTA: ");
+        if (ant_pick >= 0) ant_net_name(e, (uint32_t)ant_pick); else cat(e, "CERCO...");
+        vg_text(6, 126, &F_XS, s, 0x8CFFE6, 256);
+    } else vg_text(6, 126, &F_XS, s, 0xFF8A70, 256);
+}
+/* ---- 0.7: ANTENNA: the networks heard, POTENZA and ETERE over time, the threshold */
+static void draw_antenna(void)
+{
+    uint32_t c = PG_ACC[PG_ANT], i, n = 0, mode = par[P_ANT] & 3u;
+    int32_t y, gx = 10, gy = 115, gh = 24;
+    char s[40], *e;
+    draw_vbg(VIS_H);
+    vg_text(6, 14, &F_SM, "ANTENNA", C_TXT, 256);
+    if (!mode) { vg_text_al(234, 14, &F_XS, "OFF", C_FAINT, 256, 2); vg_text_al(120, 64, &F_XS, "il WiFi dell'FM-1 ascolta le reti attorno", C_DIM, 256, 1);
+                 vg_text_al(120, 80, &F_XS, "manopola 1: ASCOLTO, SINTONIA o MISTA", C_FAINT, 256, 1); return; }
+    if (ant_started < 0) { vg_text_al(120, 64, &F_SM, ant_msg, C_AMBER, 256, 1); return; }
+    for (i = 1; i <= 13u; i++) {                     /* the channels, as heard */
+        int32_t h = ant_heat[i] > 20u ? ((int32_t)ant_heat[i] - 20) / 4 : 0;
+        if (h > 14) h = 14;
+        vg_rect(126 + (int32_t)i * 8, 24 - h, 5, h ? h : 1, i == ant_ch ? c : 0x4C6C88, i == ant_ch ? 230u : 140u);
+    }
+    for (i = 0; i < 14u; i++) if (ant_heat[i] > 1u) ant_heat[i]--;   /* (they fall slowly) */
+    y = 36;
+    for (i = 0; i < ant_count && n < 5u; i++) {      /* the networks: the one followed bright */
+        int32_t on = (int32_t)i == ant_pick, live = fm1_ms - ant_st[i].last < 5000u, w = (ant_st[i].dbm + 95) * 80 / 65;
+        if (w < 1) w = 1;
+        if (w > 80) w = 80;
+        vg_text(8, y, &F_XS, ant_st[i].name, on ? C_TXT : live ? C_DIM : C_FAINT, 256);
+        vg_rect(118, y - 7, 80, 5, 0x141B2B, 256);
+        vg_rect(118, y - 7, live ? w : 1, 5, on ? c : 0x4C6C88, 230);
+        e = cat_u(s, ant_st[i].ch); (void)e;
+        vg_text_al(234, y, &F_XS, s, C_FAINT, 256, 2);
+        if (on) vg_rect(2, y - 8, 3, 9, c, 230);
+        y += 11; n++;
+    }
+    if (!ant_count) vg_text(8, 50, &F_XS, "ASCOLTO... (nessuna rete ancora)", C_DIM, 256);
+    vg_rect(gx, gy - gh, 220, gh, 0x0B1120, 256);    /* POTENZA (colour) and ETERE (white), the last 5.5 s */
+    for (i = 0; i < 110u && i < ant_hist_w; i++) {
+        uint32_t k = (ant_hist_w - 1u - i) % 110u;
+        int32_t x = gx + 218 - (int32_t)i * 2, hp = ant_hist[k][0] * gh / 256, he = ant_hist[k][1] * gh / 256;
+        vg_rect(x, gy - hp, 2, hp, c, 110);
+        vg_rect(x, gy - he, 1, 1 + (he > 0), 0xFFFFFF, 220);
+    }
+    if (par[P_SOGLIA]) {
+        int32_t ty = gy - (int32_t)par[P_SOGLIA] * gh / 100;
+        for (i = 0; i < 220u; i += 6u) vg_rect(gx + (int32_t)i, ty, 3, 1, 0xFF5A40, 220);
+        if (ant_det_t && fm1_ms - ant_det_t < 600u) vg_glow((gx + 218) * 16, ty * 16, 6, 0xFF5A40, 256 - (fm1_ms - ant_det_t) * 256u / 600u);
+    }
+    e = cat(s, "POT "); e = cat_u(e, (uint32_t)ant_pow * 100u / 32767u); e = cat(e, "%  ETERE "); e = cat_u(e, (uint32_t)ant_eth * 100u / 32767u);
+    e = cat(e, "%  RETI "); cat_u(e, ((uint32_t)ant_net * ANT_N + 16383u) / 32767u);
+    vg_text(6, 126, &F_XS, s, C_DIM, 256);
 }
 /* ---- 0.6: EVENTO, TURING, RITMO */
 static void draw_evento(void)                       /* an event's shape: the inspiral, the wait, the plunge, the merger, the (frozen) ring */
@@ -1493,6 +1549,7 @@ static void draw_picture(void)
     case PG_EVT: draw_evento(); break;
     case PG_TUR: draw_turing(); break;
     case PG_RIT: draw_ritmo(); break;
+    case PG_ANT: draw_antenna(); break;
     default: draw_midipic(); break;
     }
     if (t_flash) draw_flash();

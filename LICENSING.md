@@ -36,6 +36,9 @@ owners. VIRGO is not made or endorsed by them.
 
 - `firmware/src/ble/`, `firmware/hal/fm1_ble.h`, `fm1_ble_rf.h`, `ble_rf_tables_v15.h` (copied to `firmware/gen/ble_rf_tables.h`):
   Optimist's BLE stack and WL82 driver (w0ts/optimist, commit 4b05f23, GPL-3.0-only OR MPL-2.0), unchanged.
+- `firmware/hal/fm1_wifi.h` (Henri David / Optimist's Wi-Fi MAC driver, GPL-3.0-only OR MPL-2.0) and
+  `firmware/hal/fm1_wifi_wlc.h` (JieLi's coexistence words, Apache-2.0), as Mariotronics carries them, unchanged;
+  `firmware/src/virgo_ant.c` (0.7 ANTENNA) follows Mariotronics' `mt_air.h` (passive listening only).
 - `firmware/src/virgo_bt.c`: the glue, after fm1-dock's `src/ble/hx.c` (Joakim Eriksson, GPL-3.0-only) and Optimist's
   `io/midi/midi_ble.c`, by way of GRANA.
 - `firmware/src/virgo_smc.c`: the SMC-Mixer's DAW mode, after Hortator's `smc.c` (DeadActive, GPL-3.0-only).

@@ -61,7 +61,15 @@ static void value_text(uint32_t p, char *s)
     case P_DLEN: e = cat_u(s, v + 1u); cat(e, v ? " PASSI" : " PASSO"); break;
     case P_DSU: cat(s, v ? "RUN+TASTI" : "RUN"); break;
     case P_RADIO: if (!v) cat(s, "OFF"); else { e = cat_u(s, v); cat(e, "%"); } break;
-    case P_DIAL: { uint32_t mc10 = (10u * exp2_q16((int32_t)v * 4354)) >> 16; e = cat(s, "Mc "); e = cat_d1(e, mc10 < 100u ? mc10 : mc10 / 10u * 10u); cat(e, " \x7F"); break; }
+    case P_DIAL: { uint32_t t = dial_total(), mc100 = (100u * exp2_q16((int32_t)(t * 4354u / 10u))) >> 16;   /* 0.7: in tenths of the dial */
+                   e = cat(s, "Mc ");
+                   if (mc100 < 1000u) { e = cat_u(e, mc100 / 100u); *e++ = ','; *e++ = (char)('0' + mc100 / 10u % 10u); *e++ = (char)('0' + mc100 % 10u); *e = 0; }
+                   else e = cat_d1(e, mc100 / 10u);
+                   cat(e, " \x7F"); break; }
+    case P_DIALF: e = cat_u(s, v); break;
+    case P_ANT: cat(s, ANTN[v & 3u]); break;
+    case P_RETE: if (!v) cat(s, "AUTO"); else ant_net_name(s, v - 1u); break;
+    case P_SOGLIA: if (!v) cat(s, "OFF"); else { e = cat_u(s, v); cat(e, "%"); } break;
     case P_IVL: if (!v) cat(s, IVLN[0]); else { const ev_t *x = 0; (void)x; cat(s, IVL_N[ivl_index(mass10(par[P_M1]) > mass10(par[P_M2]) ? mass10(par[P_M1]) : mass10(par[P_M2]), mass10(par[P_M1]) > mass10(par[P_M2]) ? mass10(par[P_M2]) : mass10(par[P_M1]))]); } break;
     case P_SCALE: if (v == 1u) { e = cat(s, "ROT: "); cat(e, SCALEN[scale_shown(par[P_SPIN])]); } else cat(s, SCALEN[v % NSCALE]); break;
     case P_TONIC: cat(s, NTN[v % 12u]); break;
@@ -69,8 +77,8 @@ static void value_text(uint32_t p, char *s)
     case P_HIER: cat(s, HIERN[v & 3u]); break;
     case P_FTYPE: cat(s, FTN[v % 5u]); break;
     case P_FREQ: { int32_t l2 = -131072 + (int32_t)v * 4588; uint32_t m10 = (10u * exp2_q16(l2)) >> 16; e = cat(s, "\x82"); cat_d1(e, m10); break; }
-    case P_MS1: case P_MS2: cat(s, MSRCN[v % 10u]); break;
-    case P_MD1: case P_MD2: cat(s, MDSTN[v % 11u]); break;
+    case P_MS1: case P_MS2: cat(s, MSRCN[v % NMSRC]); break;
+    case P_MD1: case P_MD2: cat(s, MDSTN[v % NMDST]); break;
     case P_MA1: case P_MA2: { int32_t a = (int32_t)v - 100; if (a > 0) *e++ = '+'; if (a < 0) { *e++ = '-'; a = -a; } e = cat_u(e, (uint32_t)a); cat(e, "%"); break; }
     case P_LRATE: { uint32_t mhz = (20u * exp2_q16((int32_t)v * 6554)) >> 16; if (mhz < 1000u) { e = cat_u(s, mhz); cat(e, " mHz"); } else { e = cat_d1(s, mhz / 100u); cat(e, " Hz"); } break; }
     case P_LSHAPE: cat(s, LSHN[v & 3u]); break;
@@ -93,9 +101,31 @@ static void param_change(uint32_t p, int32_t d)
     dirty_hdr = 1;
     engine_update();
     if (cell_of(page, p) >= 0) dirty_cells |= 1u << cell_of(page, p);
-    if (p == P_ENG || p == P_NOTE || p == P_RITMO || p == P_EPASSI) dirty_cells = 0xF;   /* names and values that follow another knob */
+    if (p == P_ENG || p == P_NOTE || p == P_RITMO || p == P_EPASSI) dirty_cells = 0xF;
+    if (p == P_ANT && v >= 2 && !par[P_RADIO]) { par[P_RADIO] = 70; engine_update(); learn_say("ANTENNA: RADIO AL 70%", 0); }   /* 0.7: the antenna tunes a radio: on */   /* names and values that follow another knob */
 }
 static void param_set(uint32_t p, uint32_t pos) { param_change(p, (int32_t)pos - (int32_t)par[p]); }
+/* 0.7: SINTONIA in tenths: DIAL and DIALF together, 0 .. 1000. The knob: slow, a tenth a click; fast, whole steps */
+static void dial_to(int32_t t)
+{
+    if (t < 0) t = 0;
+    if (t > 1000) t = 1000;
+    if ((uint32_t)t == dial_total()) return;
+    par[P_DIALF] = (uint8_t)(t % 10);
+    par[P_DIAL] = 0;                                /* (param_change: the engine and the cell) */
+    param_change(P_DIAL, t / 10);
+    edited = 1;
+    engine_update();
+    if (cell_of(page, P_DIAL) >= 0) dirty_cells |= 1u << cell_of(page, P_DIAL);
+}
+static void dial_turn(int32_t d)
+{
+    static uint32_t t_last;
+    uint32_t dt = fm1_ms - t_last, a = (uint32_t)(d < 0 ? -d : d);
+    int32_t k = a > 1u || dt < 35u ? 10 : dt < 80u ? 4 : dt < 160u ? 2 : 1;
+    t_last = fm1_ms;
+    dial_to((int32_t)dial_total() + d * k);
+}
 static int32_t accel(int32_t d, uint32_t range)
 {
     int32_t a = d < 0 ? -d : d;
@@ -293,6 +323,7 @@ static void midi_in(uint32_t st, uint32_t d1, uint32_t d2)
     if (hi == 0x90u && d2) note_on(d1, d2);
     else if (hi == 0x80u || hi == 0x90u) note_off(d1);
     else if (hi == 0xB0u && d1 == 64u) { uint32_t h = d2 >= 64u; if ((hold_on != 0u) != h) { hold_on = (uint8_t)h; learn_say(h ? "PEDALE: HOLD" : "PEDALE: SPENTO", 0); } }   /* 0.5: the sustain pedal */
+    else if (hi == 0xB0u && d1 == 20u + P_DIAL) dial_to((int32_t)(d2 * 1000u / 127u));   /* 0.7: the whole dial, in tenths */
     else if (hi == 0xB0u && d1 >= 20u && d1 < 20u + NP) param_set(d1 - 20u, d2 * par_top(d1 - 20u) / 127u);
     else if (hi == 0xC0u && d1 < NPRESET) { pend_preset = -1; preset_recall(d1); }
     else if (hi == 0xB0u && d1 == 123u) stop_all();
@@ -458,7 +489,7 @@ static void app_sysex(const uint8_t *p, uint32_t n)
         uint8_t *b = (uint8_t *)&r;
         for (k = 0; k < sizeof r; k++) b[k] = (uint8_t)((p[2 + 2u * k] & 15u) << 4 | (p[3 + 2u * k] & 15u));
         i = p[1];
-        if (r.magic == PREC_MAGIC && r.ver == PREC_VER && (r.np == NP || r.np == NP5 || r.np == NP4) && r.sum == prec_sum(&r) && r.used) {
+        if (r.magic == PREC_MAGIC && r.ver == PREC_VER && (r.np == NP || r.np == NP6 || r.np == NP5 || r.np == NP4) && r.sum == prec_sum(&r) && r.used) {
             for (k = r.np; k < NP; k++) r.p[k] = DEF2[k - NP1];   /* 0.6: an older editor's preset, the new knobs as they come */
             r.np = NP;
             for (k = 0; k < NP; k++) if (r.p[k] > PMAX[k]) r.p[k] = PMAX[k];
@@ -546,7 +577,7 @@ static void app_step(void)
     if (b & (1u << BTN_SEL)) goto_page(page == PG_CHIRP ? PG_FINE : page == PG_FINE ? PG_MOT : page == PG_MOT ? PG_EVT : PG_CHIRP);   /* 0.6 EVENTO */
     if (b & (1u << BTN_EDIT)) goto_page(PG_RING);
     if (b & (1u << BTN_FX)) goto_page(page == PG_FILT ? PG_INT : page == PG_INT ? PG_RIV : page == PG_RIV ? PG_SHIM : page == PG_SHIM ? PG_SPAZ : PG_FILT);   /* 0.5: all the effects */
-    if (b & (1u << BTN_ENV)) goto_page(page == PG_RUM ? PG_RADIO : PG_RUM);
+    if (b & (1u << BTN_ENV)) goto_page(page == PG_RUM ? PG_RADIO : page == PG_RADIO ? PG_ANT : PG_RUM);   /* 0.7: ANTENNA */
     if (b & (1u << BTN_LFO)) goto_page(page == PG_MODA ? PG_MODB : page == PG_MODB ? PG_CIELO : PG_MODA);
     if (b & (1u << BTN_SEQ)) goto_page(PG_CAMP);
     if (b & (1u << BTN_GLO)) goto_page(page == PG_MIX ? PG_MIDI : page == PG_MIDI && GRANA_BT ? PG_BT : PG_MIX);   /* 0.5: AUDIO, MIDI (BT) */
@@ -582,6 +613,7 @@ static void app_step(void)
             if (page == PG_BT) { bt_knob(k, d); continue; }
 #endif
             if (learn_on) { if (p < NP) { learn_par = (int32_t)p; t_learn = fm1_ms; learn_try(); } continue; }
+            if (p == P_DIAL) dial_turn(d); else
             param_change(p, accel(d, par_top(p)));
             t_touch[k] = fm1_ms ? fm1_ms : 1u;
             if (p == P_SND || p == P_SSTART) samp_sync();
@@ -620,6 +652,7 @@ static void app_step(void)
     }
     if (bt_kept_new) { bt_kept_new = 0; settings_touch(); }
 #endif
+    ant_step();                                     /* 0.7: the antenna (only listens: VIRGO + Bluetooth) */
     if (learn_on && fm1_ms - t_learn > 30000u) { learn_start(0); learn_say("LEARN: TEMPO SCADUTO", 0); if (page == PG_MIDI) dirty_cells |= 4u; }
     if (t_lmsg && fm1_ms - t_lmsg > 2500u) { t_lmsg = 0; lmsg[0] = 0; dirty_hdr = 1; if (page == PG_MIDI) dirty_cells = 0xF; }
     run_step();
@@ -646,7 +679,7 @@ static void app_step(void)
     fm1_led_key(BTN_SEL, page == PG_CHIRP || page == PG_FINE || page == PG_MOT || page == PG_EVT);
     fm1_led_key(BTN_EDIT, page == PG_RING);
     fm1_led_key(BTN_FX, page == PG_INT || page == PG_FILT || page == PG_RIV || page == PG_SHIM || page == PG_SPAZ);
-    fm1_led_key(BTN_ENV, page == PG_RUM || page == PG_RADIO);
+    fm1_led_key(BTN_ENV, page == PG_RUM || page == PG_RADIO || page == PG_ANT);
     fm1_led_key(BTN_LFO, page == PG_CIELO || page == PG_MODA || page == PG_MODB);
     fm1_led_key(BTN_SEQ, page == PG_CAMP);
     fm1_led_key(BTN_GLO, page == PG_MIX || page == PG_MIDI || page == PG_BT);

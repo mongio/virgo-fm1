@@ -75,16 +75,19 @@ enum { P_M1, P_M2, P_SPIN, P_DIST,                  /* SORGENTE (HOME) */
        P_FUSM, P_CONG, P_INV, P_TUFFO,              /* 0.6, EVENTO (SEL, fourth): when it merges, the frozen ring, the reversed event, the plunge */
        P_NOTE, P_TCHG, P_TLEN, P_TEXT,              /* TURING (ARP, third): RUN's notes, the register's change, its length, the span */
        P_RITMO, P_EPASSI, P_ECOLPI, P_EROT,         /* RITMO (ARP, fourth): chance, euclidean, polyrhythm; steps, hits, rotation */
+       P_ANT, P_RETE, P_SOGLIA, P_LISC,             /* 0.7, ANTENNA (ENV, third): OFF / ASCOLTO / SINTONIA / MISTA, the network, the detection's threshold, the smoothing */
+       P_DIALF,                                     /* 0.7: SINTONIA's tenths (on no page: the knob turns DIAL and it together) */
        NP };
 #define NP1 36u                                     /* the parameters of 0.1's presets */
-#define NPAGE 24u
+#define NPAGE 25u
 static const uint8_t PMAX[NP] = {100, 100, 99, 100,  125, 100, 100, 100,  3, 100, 100, 100,  100, 100, 100, 100,
                                  100, 100, 100, 100,  100, 100, 100, 100,  100, 100, 100, 5,  48, 2, 100, 100,
                                  100, 100, 200, 100,
                                  5, 4, 100, 100,  1, 14, 11, 2,  3, 100, 100, 100,  4, 100, 100, 100,
-                                 9, 10, 200, 100,  9, 10, 200, 3,  100, 100, 5, 100,
+                                 12, 11, 200, 100,  12, 11, 200, 3,  100, 100, 5, 100,
                                  100, 100, 100, 100,  100, 100, 100, 100,  100, 15, 100, 1,  100, 100, 100, 100,
-                                 100, 4, 100, 100,  2, 100, 100, 100,  2, 100, 14, 23,  2, 30, 31, 31};
+                                 100, 4, 100, 100,  2, 100, 100, 100,  2, 100, 14, 23,  2, 30, 31, 31,
+                                 3, 8, 100, 100,  9};
 static const char *const PNAME[NP] = {"MASSA 1", "MASSA 2", "ROTAZIONE", "DISTANZA",
                                       "DURATA", "PARTENZA", "ARMONICHE", "PRECESSIONE",
                                       "MODI", "SMORZAMENTO", "ACCORDO", "CODA",
@@ -108,20 +111,22 @@ static const char *const PNAME[NP] = {"MASSA 1", "MASSA 2", "ROTAZIONE", "DISTAN
                                       "SHIMMER", "TIPO", "COMP/LIMIT", "STEREO",
                                       "FUSIONE", "CONGELA", "INVERSO", "TUFFO",
                                       "NOTE", "CAMBIO", "LUNGHEZZA", "ESTENSIONE",
-                                      "RITMO", "PASSI", "COLPI", "ROTAZIONE"};
+                                      "RITMO", "PASSI", "COLPI", "ROTAZIONE",
+                                      "ANTENNA", "RETE", "SOGLIA", "LISCIATURA",
+                                      "SINTONIA FINE"};
 static const char *const PAGE[NPAGE + 2u] = {"SORGENTE", "CHIRP", "RINGDOWN", "INTERFEROMETRO", "RUMORE", "CIELO", "RUN",
                                              "CAMPIONE", "AUDIO", "MOTORE", "ARMONIA", "FUSIONI", "FILTRO", "MOD A", "MOD B",
                                              "SPAZIO", "FINALE", "RIVERBERO", "D\x86J\x83 VU", "RADIO", "SHIMMER", "EVENTO", "TURING", "RITMO",
-                                             "MIDI", "BLUETOOTH"};
+                                             "ANTENNA", "MIDI", "BLUETOOTH"};
 enum { PG_SORG, PG_CHIRP, PG_RING, PG_INT, PG_RUM, PG_CIELO, PG_RUN, PG_CAMP, PG_MIX, PG_MOT, PG_ARM, PG_FUS, PG_FILT,
-       PG_MODA, PG_MODB, PG_SPAZ, PG_FINE, PG_RIV, PG_DEJA, PG_RADIO, PG_SHIM, PG_EVT, PG_TUR, PG_RIT, PG_MIDI, PG_BT };
+       PG_MODA, PG_MODB, PG_SPAZ, PG_FINE, PG_RIV, PG_DEJA, PG_RADIO, PG_SHIM, PG_EVT, PG_TUR, PG_RIT, PG_ANT, PG_MIDI, PG_BT };
 static const uint32_t PG_ACC[NPAGE + 2u] = {0x6FE3FF, 0xFFB35C, 0xB28CFF, 0xFF7A5C, 0x7DFFB0, 0x9FC4FF, 0x6FE3FF,
                                             0xFFD27A, 0xC9D4E8, 0xFF8FD8, 0xFFE07A, 0xB2F0FF, 0x8CF0C8, 0xD0A8FF, 0xD0A8FF,
                                             0x7FB8FF, 0xFFB35C, 0x9EC8FF, 0x6FE3FF, 0xFFC86B, 0xE6C8FF, 0xFF9E7A, 0x9CFFB8, 0xFFD06F,
-                                            0xC9D4E8, 0x6FE3FF};
+                                            0x8CFFE6, 0xC9D4E8, 0x6FE3FF};
 /* SELECT: the pages as the buttons open them, HOME, SEL, EDIT, FX, ENV, LFO, ARP, SEQ, GLO */
 static const uint8_t PG_ORDER[NPAGE] = {PG_SORG, PG_ARM, PG_FUS, PG_CHIRP, PG_FINE, PG_MOT, PG_EVT, PG_RING, PG_FILT, PG_INT, PG_RIV,
-                                        PG_SHIM, PG_SPAZ, PG_RUM, PG_RADIO, PG_MODA, PG_MODB, PG_CIELO, PG_RUN, PG_DEJA, PG_TUR, PG_RIT,
+                                        PG_SHIM, PG_SPAZ, PG_RUM, PG_RADIO, PG_ANT, PG_MODA, PG_MODB, PG_CIELO, PG_RUN, PG_DEJA, PG_TUR, PG_RIT,
                                         PG_CAMP, PG_MIX};
 /* 0.5: a page's four parameters (no longer always four in a row: AUDIO, RIVERBERO, SHIMMER gather them) */
 static uint8_t PGP[NPAGE][4];
@@ -160,10 +165,13 @@ static const uint16_t SCALEM[NSCALE] = {0xFFF, 0, 0xAB5, 0x5AD, 0x6AD, 0x5AB, 0x
 static const char *const CQN[3] = {"GLISSANDO", "SCALA", "ARMONICI"};
 static const char *const HIERN[4] = {"OFF", "RUN", "TASTI", "RUN+TASTI"};
 static const char *const FTN[5] = {"OFF", "RIVELATORE", "BASSO", "BANDA", "ALTO"};
-static const char *const MSRCN[10] = {"OFF", "STRAIN h", "FREQUENZA", "INVILUPPO", "FUSIONE", "PRECESSIONE", "ORBITA", "LFO",
-                                      "CASO", "VELOCITY"};
-static const char *const MDSTN[11] = {"OFF", "INDICE FM", "FILTRO", "RISONANZA", "SATURAZIONE", "PAN", "PITCH", "AMPIEZZA",
-                                      "ONDA", "MIX INTERF.", "CIELO"};
+#define NMSRC 13u                                   /* 0.7: + the antenna's three */
+#define NMDST 12u                                   /* 0.7: + SINTONIA */
+static const char *const MSRCN[NMSRC] = {"OFF", "STRAIN h", "FREQUENZA", "INVILUPPO", "FUSIONE", "PRECESSIONE", "ORBITA", "LFO",
+                                         "CASO", "VELOCITY", "POTENZA", "ETERE", "RETI"};
+static const char *const MDSTN[NMDST] = {"OFF", "INDICE FM", "FILTRO", "RISONANZA", "SATURAZIONE", "PAN", "PITCH", "AMPIEZZA",
+                                         "ONDA", "MIX INTERF.", "CIELO", "SINTONIA"};
+static const char *const ANTN[4] = {"OFF", "ASCOLTO", "SINTONIA", "MISTA"};   /* 0.7 */
 static const char *const LSHN[4] = {"SINUSOIDE", "TRIANGOLO", "QUADRA", "CASO"};
 static const char *const NTN[12] = {"C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"};
 static const char *const FUSN[3] = {"AUTOMATICA", "AL RILASCIO", "A COMANDO"};   /* 0.6 */
@@ -171,6 +179,8 @@ static const char *const NOTEN[3] = {"LIBERE", "TURING", "SUBARMONICHE"};
 static const char *const RITN[3] = {"CASO", "EUCLIDEO", "POLIRITMO"};
 
 static uint8_t par[NP];
+static uint32_t dial_total(void) { uint32_t t = par[P_DIAL] * 10u + par[P_DIALF]; return t > 1000u ? 1000u : t; }   /* 0.7: SINTONIA, tenths */
+static void dial_update(void);
 static uint32_t gov_max, lim_seen;                  /* (the screen: the governor and the limiter, see virgo_dsp.c) */
 static const char *plabel(uint32_t p)
 {
@@ -837,7 +847,7 @@ static void engine_update(void)
     eng.r_mov = (int32_t)par[P_RMOV] * 4096 / 100;   /* MOVIMENTO: up to 16 frames of sway */
     eng.r_pre = (int32_t)par[P_RPRE] * par[P_RPRE] * 2205 / 10000;   /* PRE-DELAY: up to 100 ms */
     eng.radio = (int32_t)par[P_RADIO] * 327;
-    eng.dial = (int32_t)par[P_DIAL] * 256;
+    dial_update();                                 /* 0.7: SINTONIA in tenths, and the antenna's */
     eng.selw = 256 + (int32_t)(100u - par[P_SELET]) * 51;   /* SELETTIVITA: a station 1 .. 21 wide */
     eng.stat = (int32_t)lvl_q15(par[P_STAT]);
     {   /* 0.5 SHIMMER: the feed (and the tank's own decay held under it), the step of the pitch shift a frame */
@@ -890,9 +900,12 @@ static void engine_update(void)
 #define NPRESET 48u
 #define NFACT 14u
 #define PREC_MAGIC 0x56u                            /* 'V' (never 'A': the update loader looks for "AT" records) */
-#define PREC_VER 3u                                 /* 0.4: 80 parameters in 96 (0.2 and 0.3's, 60 or 64 in 64, and 0.1's 36 in 48, converted) */
+#define PREC_VER 4u                                 /* 0.7: 101 parameters in 104 (0.4 .. 0.6.3's, ver 3, 80 .. 96 in 96: converted) */
+#define PREC_VER3 3u                                /* 0.4: 80 parameters in 96 (0.2 and 0.3's, 60 or 64 in 64, and 0.1's 36 in 48, converted) */
 #define NP2 60u                                     /* the parameters of 0.2's presets */
-#define PREC_NP 96u
+#define PREC_NP 104u
+#define PREC_NP3 96u                                /* the record of 0.4 .. 0.6.3 */
+#define NP6 96u                                     /* 0.6's parameters */
 #define NP3 64u                                     /* 0.3's */
 #define NP4 80u                                     /* 0.4's (same record, fewer parameters) */
 #define NP5 84u                                     /* 0.5's */
@@ -903,7 +916,8 @@ static uint32_t cur_preset, edited, save_pending, save_sectors, t_save, t_cur, t
 static int32_t pend_preset = -1;
 static const uint8_t DEF2[NP - NP1] = {1, 0, 45, 25,  1, 1, 0, 0,  0, 40, 45, 25,  1, 62, 35, 40,  2, 2, 150, 30,  4, 1, 170, 0,
                                        30, 0, 3, 35,  50, 50, 0, 0,  75, 50, 35, 10,  0, 7, 40, 0,  0, 50, 50, 50,
-                                       0, 0, 20, 25,  0, 0, 0, 30,  0, 25, 6, 7,  0, 6, 2, 0};
+                                       0, 0, 20, 25,  0, 0, 0, 30,  0, 25, 6, 7,  0, 6, 2, 0,
+                                       0, 0, 0, 40,  0};
 static const struct { char name[12]; uint8_t p[NP]; } FACT[NFACT] = {
     /* M1 M2 SPIN DIST  DUR PART HARM PREC  MODI SMORZ ACC CODA  ARM FIN ONDA IMIX  SEIS TERM QUANT GLITCH
      * DENS DRIFT BAND SKY  RATE MMAX DMAX TEMPO  SND USE SLV SSTART  RMIX RDEC BPM VOL
@@ -1031,6 +1045,24 @@ static int prec_from_02(uint32_t i)                  /* a record of 0.2 or 0.3 (
     r->used = 3;   /* (0.6.3: 3 = a record of 0.6.3 or later) */
     return 1;
 }
+static int prec_from_03(uint32_t i)                  /* 0.7: a record of 0.4 .. 0.6.3 (80, 84 or 96 parameters in 96, its sum at 112) */
+{
+    uint8_t b[116];
+    uint32_t k, s0 = 0x9E37u, sum, np;
+    prec_t *r = &pr[i];
+    if (user_read(i * PREC_SIZE, b, sizeof b) || b[0] != PREC_MAGIC || b[1] != PREC_VER3 || !b[3]) return 0;
+    np = b[2];
+    if (np != NP4 && np != NP5 && np != NP6) return 0;
+    for (k = 0; k < 112u; k++) s0 = s0 * 31u + b[k];
+    sum = b[112] | (uint32_t)b[113] << 8 | (uint32_t)b[114] << 16 | (uint32_t)b[115] << 24;
+    if (sum != s0) return 0;
+    for (k = 0; k < sizeof *r; k++) ((uint8_t *)r)[k] = 0;
+    r->magic = PREC_MAGIC; r->ver = PREC_VER; r->np = (uint8_t)np; r->used = b[3];
+    for (k = 0; k < 12u; k++) r->name[k] = (char)b[4 + k];
+    for (k = 0; k < np; k++) r->p[k] = b[16 + k];
+    r->sum = prec_sum(r);                           /* as a record of this version with np parameters: presets_load goes on with it */
+    return 1;
+}
 #define SET_OFF 0x3000u
 static int vset_load(void)                          /* the settings, from the fourth sector: [magic][len][crc] then the struct */
 {
@@ -1054,10 +1086,12 @@ static void presets_load(void)
     uint32_t i, k;
     for (i = 0; i < NPRESET; i++) {
         prec_t *r = &pr[i];
-        if (user_read(i * PREC_SIZE, r, sizeof *r) || r->magic != PREC_MAGIC || r->ver != PREC_VER || (r->np != NP && r->np != NP4 && r->np != NP5) ||
+        if (user_read(i * PREC_SIZE, r, sizeof *r) || r->magic != PREC_MAGIC || r->ver != PREC_VER || (r->np != NP && r->np != NP4 && r->np != NP5 && r->np != NP6) ||
             r->sum != prec_sum(r) || !r->used) {
             if (prec_from_02(i) || prec_from_01(i)) { save_sectors |= 1u << (i / 16u); continue; }
-            prec_factory(i); continue;
+            if (!prec_from_03(i)) { prec_factory(i); continue; }
+            save_sectors |= 1u << (i / 16u);        /* 0.7: rewritten in the new record once */
+            save_pending = 1;
         }
         r->name[11] = 0;
         if (r->used == 1u || r->used == 2u) {       /* 0.6.3, once per record: CORO VIRGO as in 0.6.1 (0.6.2 had taken away its FUSIONE A COMANDO) */
@@ -1070,7 +1104,7 @@ static void presets_load(void)
             save_pending = 1;
         }
         if (r->np != NP) {                          /* 0.4's: SHIMMER off, AUDIO as it comes; 0.5's: EVENTO, TURING, RITMO */
-            uint32_t j, same = i < NFACT;
+            uint32_t j, same = i < NFACT && r->np < NP6;   /* 0.7: a 0.6 record has 0.6's touches already (maybe changed by Mario) */
             for (k = r->np; k < NP; k++) r->p[k] = DEF2[k - NP1];
             for (j = 0; same && j < 12u; j++) { if (r->name[j] != FACT[i].name[j]) same = 0; if (!FACT[i].name[j]) break; }
             if (same) for (j = 0; j < sizeof FX6 / sizeof FX6[0]; j++) if (FX6[j][0] == i) r->p[FX6[j][1]] = FX6[j][2];   /* a factory preset still as it came: 0.6's touches too */
@@ -1335,5 +1369,6 @@ static void cat_play(uint32_t i)
     if (page == PG_SORG) dirty_cells = 0xF;
 }
 
+#include "virgo_ant.c"
 #include "virgo_ui.c"
 #include "virgo_panel.c"

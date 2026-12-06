@@ -1,4 +1,4 @@
-# Mario Texture's VIRGO 0.6.3 – onde gravitazionali per l'M-VAVE FM-1
+# Mario Texture's VIRGO 0.7 – onde gravitazionali per l'M-VAVE FM-1
 
 Firmware synth per l'FM-1: ogni nota è una coalescenza di buchi neri (inspiral → fusione → ringdown), 4 eventi insieme.
 Fratello di [GRANA](https://github.com/mongio/grana-fm1), costruito sullo stesso impianto (Dinghy / Felucca), GPL-3.0.
@@ -46,6 +46,19 @@ poi build/host/virgo build/host/out script.txt (schermi PPM e WAV; build/host/ub
 Preset e impostazioni in 0x93000..0x97000 (libera su FM-1): GRANA (preset a 0x97000, impostazioni a 0xFC000) resta intatto.
 Banca utente condivisa con GRANA a 0x9B000. Codice 154 KB (206 KB con BT), RAM 28,6 KB (39,3 KB), pool 278 KB.
 Carico audio misurato in fm1-emu: 2,1–2,7 ms su 5,8 con 4 eventi e tutti gli effetti.
+
+## Novità 0.7 – l'antenna WiFi, la sintonia fluida
+
+- **ANTENNA** (ENV ×3, solo in VIRGO + Bluetooth): il WiFi dell'FM-1 ascolta le reti attorno senza collegarsi a
+  nessuna (nome, canale, potenza dei beacon; codice preso da Mariotronics e dal suo driver WiFi). Tre segnali:
+  POTENZA (la rete seguita), ETERE (quanto si muove) e RETI (quante). ANTENNA: OFF, ASCOLTO, SINTONIA (la RADIO si
+  sintonizza da sola sulle reti, che diventano stazioni sulla scala), MISTA (l'etere muove l'ago attorno a SINTONIA).
+  RETE: AUTO o una per nome. SOGLIA: l'ETERE oltre la soglia fa partire un evento (una rivelazione). LISCIATURA.
+- **MOD A e MOD B**: sorgenti POTENZA, ETERE, RETI; destinazione SINTONIA.
+- **SINTONIA fluida**: un decimo di passo girando piano, passi interi girando svelto; l'ago scivola (circa 45 ms)
+  invece di saltare. Via MIDI (CC 93) tutta la scala in 128 passi.
+- Preset: nuovo record (101 parametri); quelli della 0.4 … 0.6.3 vengono convertiti una volta e suonano uguali.
+- Nel simulatore dell'editor l'antenna sente cinque reti finte.
 
 ## Novità 0.6.3 – il RUN come nella 0.6.1, luce dei tasti
 - Gli eventi del RUN restano tenuti finché il RUN suona, come nella 0.6.1: TONNETZ, ORBITE 2:3 e gli altri preset col RUN tornano identici alla 0.6.1. Quando fermi il RUN (PLAY, MIDI STOP o TASSO a 0) le code vanno in rilascio e chi aspettava una FUSIONE A COMANDO si fonde: niente resta acceso.

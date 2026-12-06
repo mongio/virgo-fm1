@@ -78,8 +78,8 @@ static volatile uint32_t smp_len;                   /* frames, 0 = none */
 #define BLK 32u                                     /* the control block, frames */
 enum { ST_OFF, ST_INSP, ST_RING, ST_CODA, ST_REL, ST_SWELL };   /* 0.6 ST_SWELL: a reversed event's ring, growing */
 #define NDEG 13u                                    /* 0.6: the degrees of the physics' scales at most */
-enum { MS_OFF, MS_STRAIN, MS_FREQ, MS_ENV, MS_MERGE, MS_PREC, MS_ORBIT, MS_LFO, MS_RAND, MS_VEL };
-enum { MD_OFF, MD_IDX, MD_FILT, MD_RES, MD_SAT, MD_PAN, MD_PITCH, MD_AMP, MD_ONDA, MD_IMIX, MD_SKY, MD_N };
+enum { MS_OFF, MS_STRAIN, MS_FREQ, MS_ENV, MS_MERGE, MS_PREC, MS_ORBIT, MS_LFO, MS_RAND, MS_VEL, MS_POW, MS_ETH, MS_NET };   /* 0.7: the antenna's */
+enum { MD_OFF, MD_IDX, MD_FILT, MD_RES, MD_SAT, MD_PAN, MD_PITCH, MD_AMP, MD_ONDA, MD_IMIX, MD_SKY, MD_DIAL, MD_N };   /* 0.7: SINTONIA */
 typedef struct {                                    /* what the main loop works out for an event (ev_start) */
     uint32_t inc_m;                                 /* the (2,2) wave's step at the merger */
     uint32_t k_q8;                                  /* K = (fM / f0)^(8/3) - 1, Q8 */
@@ -197,7 +197,10 @@ static volatile uint32_t audio_us;
 static volatile uint32_t vis_glitch;                /* the last blip: its frequency (low 16 bits), a count above */
 static volatile int32_t vis_msrc[2];                /* MOD A and B: the source's value of the last event (the screen) */
 static int32_t vis_strain_acc;
-static int32_t gmod[3];                             /* the global destinations (ONDA, MIX INTERF., CIELO), Q15, this call */
+static int32_t gmod[4];                             /* the global destinations (ONDA, MIX INTERF., CIELO, 0.7 SINTONIA), Q15, this call */
+static int32_t gdial, dial_now;
+static volatile int32_t vis_dial;                   /* (the screen) */                     /* 0.7: SINTONIA's modulation of the last call; the dial as heard (Q8, 0 .. 25600), gliding */
+static volatile int32_t ant_pow, ant_eth, ant_net;  /* 0.7: the antenna (main loop): POTENZA, ETERE, RETI, Q15 unipolar */
 
 /* ---- global settings the ISR reads (engine_update writes them) */
 static struct {
@@ -670,6 +673,9 @@ VFAST static int32_t msrc(vstate_t *s, uint32_t src, int32_t env, int32_t freq)
     case MS_LFO: return lfo_val;
     case MS_RAND: return s->e.rnd;
     case MS_VEL: return s->e.vel;
+    case MS_POW: return ant_pow;
+    case MS_ETH: return ant_eth;
+    case MS_NET: return ant_net;
     default: return 0;
     }
 }
@@ -715,7 +721,7 @@ VFAST static void ev_block(uint32_t v, int32_t *out, uint32_t n)
         int32_t r = eng.radio;
         s->rgain0 = s->rgain;
         if (r) {
-            int32_t d = e->station - eng.dial, q = (d << 8) / (eng.selw > 64 ? eng.selw : 64), g, dt;
+            int32_t d = e->station - dial_now, q = (d << 8) / (eng.selw > 64 ? eng.selw : 64), g, dt;
             uint32_t q2;
             if (q > 40000) q = 40000;
             if (q < -40000) q = -40000;
@@ -1259,15 +1265,24 @@ VFAST static void app_audio(int32_t *out, uint32_t n)
             }
         }
         vis_strain_acc = 0;
-        gmod[0] = gmod[1] = gmod[2] = 0;
+        {   /* 0.7: SINTONIA glides (about 45 ms): no steps from the knob, the antenna or a modulation */
+            int32_t t = eng.dial + ((gdial * 25) >> 6), dd;   /* a full modulation: half the dial */
+            if (t < 0) t = 0;
+            if (t > 25600) t = 25600;
+            dd = t - dial_now;
+            dial_now += (dd > -16 && dd < 16) ? dd : dd >> 3;
+            vis_dial = dial_now;
+        }
+        gmod[0] = gmod[1] = gmod[2] = gmod[3] = 0;
         for (v = 0; v < NV; v++) ev_block(v, o, m);
         vis_strain = vis_strain_acc / (int32_t)m;
+        gdial = gmod[3];
         if (!shed2) noise_block(o, m);
         if (!shed) sky_block(o, m);
         if (eng.radio) {                            /* the best tuned of the sounding events */
             int32_t f = 0, dm = 25600;
             for (v = 0; v < NV; v++) if (vs[v].stage != ST_OFF) {
-                int32_t d = vs[v].e.station - eng.dial;
+                int32_t d = vs[v].e.station - dial_now;
                 if (vs[v].rsig > f) f = vs[v].rsig;
                 if ((d < 0 ? -d : d) < (dm < 0 ? -dm : dm)) dm = d;
             }
