@@ -426,6 +426,7 @@ static volatile uint32_t lim_hits;                  /* frames it held down (the 
  * detector's noise and the modes under the engines, then one voice, then two (they fade out in 12 ms). It comes back
  * down step by step when there is room again. So the audio never runs over its time, and the panel never freezes. */
 static volatile uint32_t gov;                       /* 0 .. 4 */
+static volatile uint32_t au_gaps, au_gap_ms;        /* 0.7.1: the holes in the audio (blocks late by more than 20 ms), the longest (ms) */
 static uint32_t au_calls;                           /* 0.6.1: audio calls so far */
 static uint32_t gov_calm;
 
@@ -1226,6 +1227,12 @@ VFAST static void radio_block(int32_t *out, uint32_t n, int32_t found, int32_t d
 VFAST static void app_audio(int32_t *out, uint32_t n)
 {
     uint32_t t0 = VTICKS(), v, b, i, shed = gov >= 1u, shed2 = gov >= 2u;   /* the governor: what to leave out this time */
+    {   /* 0.7.1: the gaps between two audio blocks (5.8 ms each): more than 20 ms, a hole in the sound */
+        static uint32_t au_prev;
+        uint32_t d = t0 - au_prev;
+        if (au_prev && d > 20000u * 24u) { au_gaps++; if (d / 24000u > au_gap_ms) au_gap_ms = d / 24000u; }
+        au_prev = t0;
+    }
     for (v = 0; v < NV; v++)
         if (ev_trig[v]) { ev_begin(v); ev_trig[v] = 0; vs[v].kill = 0; }
     au_calls++;

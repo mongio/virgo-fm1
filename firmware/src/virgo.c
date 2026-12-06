@@ -87,7 +87,7 @@ static const uint8_t PMAX[NP] = {100, 100, 99, 100,  125, 100, 100, 100,  3, 100
                                  12, 11, 200, 100,  12, 11, 200, 3,  100, 100, 5, 100,
                                  100, 100, 100, 100,  100, 100, 100, 100,  100, 15, 100, 1,  100, 100, 100, 100,
                                  100, 4, 100, 100,  2, 100, 100, 100,  2, 100, 14, 23,  2, 30, 31, 31,
-                                 3, 8, 100, 100,  9};
+                                 4, 8, 100, 100,  9};
 static const char *const PNAME[NP] = {"MASSA 1", "MASSA 2", "ROTAZIONE", "DISTANZA",
                                       "DURATA", "PARTENZA", "ARMONICHE", "PRECESSIONE",
                                       "MODI", "SMORZAMENTO", "ACCORDO", "CODA",
@@ -171,7 +171,7 @@ static const char *const MSRCN[NMSRC] = {"OFF", "STRAIN h", "FREQUENZA", "INVILU
                                          "CASO", "VELOCITY", "POTENZA", "ETERE", "RETI"};
 static const char *const MDSTN[NMDST] = {"OFF", "INDICE FM", "FILTRO", "RISONANZA", "SATURAZIONE", "PAN", "PITCH", "AMPIEZZA",
                                          "ONDA", "MIX INTERF.", "CIELO", "SINTONIA"};
-static const char *const ANTN[4] = {"OFF", "ASCOLTO", "SINTONIA", "MISTA"};   /* 0.7 */
+static const char *const ANTN[5] = {"OFF", "ASCOLTO", "SINTONIA", "MISTA", "CERCA"};   /* 0.7; 0.7.1 CERCA */
 static const char *const LSHN[4] = {"SINUSOIDE", "TRIANGOLO", "QUADRA", "CASO"};
 static const char *const NTN[12] = {"C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"};
 static const char *const FUSN[3] = {"AUTOMATICA", "AL RILASCIO", "A COMANDO"};   /* 0.6 */

@@ -30,6 +30,8 @@ static uint32_t ant_hist_w;
 static uint8_t ant_heat[14];                        /* the screen: the strongest heard on each channel (dBm + 100) */
 static uint32_t ant_ph;                             /* the slow swing of SINTONIA / MISTA */
 static const char *ant_msg = "";
+static uint32_t ant_rx_err, ant_err_run, ant_sw_t, ant_gap_seen, ant_gap_after;   /* 0.7.1: receive errors (all, in a row), the last channel change, a hole in the audio: how long after it */
+static int32_t ant_cerca = -1;                      /* 0.7.1 CERCA: the station sought (Q8) */
 
 static void ant_net_name(char *s, uint32_t i)
 {
@@ -112,7 +114,12 @@ static void ant_poll(uint32_t now)
         int32_t n = fm1_wifi_rx(ant_dma, FM1_WIFI_RX_MAX);
         const uint8_t *rx;
         uint32_t len;
+        if (n < 0) {                                /* 0.7.1: an error; too many in a row, the antenna stops (ant_step) */
+            ant_rx_err++; ant_err_run++;
+            break;
+        }
         if (n < (int32_t)FM1_WIFI_RXWI) break;
+        ant_err_run = 0;
         rx = (const uint8_t *)(ant_dma + 1);
         len = fm1_wifi_rx_mpdu_len(rx);
         if (len <= (uint32_t)n - FM1_WIFI_RXWI) ant_receive(rx + FM1_WIFI_RXWI, len, fm1_wifi_rx_rssi(rx), ant_ch, now);
@@ -154,15 +161,15 @@ static void ant_poll(uint32_t now) { (void)now; }
 
 static void dial_update(void)                       /* the dial the engine hears (it glides there): SINTONIA, or the antenna's */
 {
-    int32_t man = (int32_t)dial_total() * 256 / 10, m = (int32_t)(par[P_ANT] & 3u);
-    if (ant_started == 1 && m == 2 && ant_dial_q8 >= 0) eng.dial = ant_dial_q8;
+    int32_t man = (int32_t)dial_total() * 256 / 10, m = (int32_t)par[P_ANT];
+    if (ant_started == 1 && (m == 2 || m == 4) && ant_dial_q8 >= 0) eng.dial = ant_dial_q8;
     else if (ant_started == 1 && m == 3 && ant_dial_q8 >= 0) { int32_t t = man + ant_dial_q8 - 12800; eng.dial = t < 0 ? 0 : t > 25600 ? 25600 : t; }
     else eng.dial = man;
 }
 
 static void ant_step(void)
 {
-    uint32_t now = fm1_ms, i, mode = par[P_ANT] & 3u, lisc = par[P_LISC];
+    uint32_t now = fm1_ms, i, mode = par[P_ANT] > 4u ? 0u : par[P_ANT], lisc = par[P_LISC];
     int32_t pick, tp = 0, te = 0, tn = 0, locked;
     if (!mode) {
         if (ant_started == 1) ant_hw_stop();
@@ -175,16 +182,23 @@ static void ant_step(void)
         for (i = 0; i < sizeof ant_st; i++) ((uint8_t *)ant_st)[i] = 0;
         for (i = 0; i < sizeof ant_heat; i++) ant_heat[i] = 0;
         for (i = 0; i < sizeof ant_hist; i++) ((uint8_t *)ant_hist)[i] = 0;
-        ant_ch = 1; ant_scan_at = ant_sample_at = now;
+        ant_ch = 1; ant_scan_at = ant_sample_at = ant_sw_t = now; ant_err_run = 0; ant_cerca = -1;
         if (ant_started == 1) ant_tune(1);
         ant_msg = ant_started == 1 ? "" : GRANA_BT ? "RADIO NON PARTITA (CALIBRAZIONE?)" : "SOLO IN VIRGO + BLUETOOTH";
         if (page == PG_ANT) dirty_hdr = 1;
     }
     if (ant_started < 0) return;
+    if (ant_err_run >= 20u) {                       /* 0.7.1: the receiver keeps failing: stop, say so */
+        ant_hw_stop(); ant_started = -1; ant_msg = "ANTENNA FERMATA: ERRORI WIFI";
+        ant_pow = ant_eth = ant_net = 0; ant_dial_q8 = -1; dial_update(); dirty_hdr = 1;
+        learn_say("ANTENNA FERMATA: ERRORI WIFI", 0);
+        return;
+    }
+    if (au_gaps != ant_gap_seen) { ant_gap_seen = au_gaps; ant_gap_after = now - ant_sw_t; }   /* 0.7.1: a hole: how long after a channel change */
     pick = (int32_t)par[P_RETE] - 1;
     locked = pick >= 0 && pick < (int32_t)ant_count;
-    if (locked && ant_ch != ant_st[pick].ch && ant_st[pick].ch) { ant_ch = ant_st[pick].ch; ant_tune(ant_ch); }
-    else if (!locked && now - ant_scan_at >= 180u) { ant_ch = ant_ch % 13u + 1u; ant_tune(ant_ch); ant_scan_at = now; }
+    if (locked && ant_ch != ant_st[pick].ch && ant_st[pick].ch) { ant_ch = ant_st[pick].ch; ant_tune(ant_ch); ant_sw_t = now; }
+    else if (!locked && now - ant_scan_at >= 400u) { ant_ch = ant_ch % 13u + 1u; ant_tune(ant_ch); ant_scan_at = ant_sw_t = now; }   /* 0.7.1: 400 ms a channel (was 180) */
     ant_poll(now);
     if (now - ant_sample_at < 50u) return;
     ant_sample_at = now;
@@ -227,7 +241,18 @@ static void ant_step(void)
     ant_ph += 1200000u + (uint32_t)ant_f_eth * 900u;   /* the swing: slow, faster with the ether */
     if (mode >= 2u) {
         int32_t sw = sin_q15(ant_ph);
-        if (mode == 2u) {                           /* SINTONIA: to the station of the network followed; weak, off it; the ether shakes it */
+        if (mode == 4u) {                           /* 0.7.1 CERCA: toward the station of the loudest event; the stronger the network, the nearer */
+            int32_t best = -1, ba = 0, off;
+            for (i = 0; i < NV; i++) if (vs[i].stage != ST_OFF && vis[i].amp >= ba) { ba = vis[i].amp; best = (int32_t)i; }
+            if (best >= 0) ant_cerca = vs[best].e.station;
+            if (ant_cerca >= 0) {
+                off = (int32_t)(((int64_t)(32767 - (pick >= 0 ? ant_f_pow : 0)) * 5120) >> 15)    /* weak: up to 20 off the station */
+                    + (int32_t)(((int64_t)ant_f_eth * 1024) >> 15);                                /* the ether: up to 4 more */
+                ant_dial_q8 = ant_cerca + (int32_t)(((int64_t)off * sw) >> 15);
+                if (ant_dial_q8 < 0) ant_dial_q8 = 0;
+                if (ant_dial_q8 > 25600) ant_dial_q8 = 25600;
+            }
+        } else if (mode == 2u) {                           /* SINTONIA: to the station of the network followed; weak, off it; the ether shakes it */
             if (pick >= 0) {
                 int32_t off = (int32_t)(((int64_t)(32767 - ant_f_pow) * 1536) >> 15) + (int32_t)(((int64_t)ant_f_eth * 768) >> 15);
                 ant_dial_q8 = (int32_t)ant_st[pick].pos * 256 + (int32_t)(((int64_t)off * sw) >> 15);

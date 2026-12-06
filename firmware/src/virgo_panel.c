@@ -67,7 +67,7 @@ static void value_text(uint32_t p, char *s)
                    else e = cat_d1(e, mc100 / 10u);
                    cat(e, " \x7F"); break; }
     case P_DIALF: e = cat_u(s, v); break;
-    case P_ANT: cat(s, ANTN[v & 3u]); break;
+    case P_ANT: cat(s, ANTN[v % 5u]); break;
     case P_RETE: if (!v) cat(s, "AUTO"); else ant_net_name(s, v - 1u); break;
     case P_SOGLIA: if (!v) cat(s, "OFF"); else { e = cat_u(s, v); cat(e, "%"); } break;
     case P_IVL: if (!v) cat(s, IVLN[0]); else { const ev_t *x = 0; (void)x; cat(s, IVL_N[ivl_index(mass10(par[P_M1]) > mass10(par[P_M2]) ? mass10(par[P_M1]) : mass10(par[P_M2]), mass10(par[P_M1]) > mass10(par[P_M2]) ? mass10(par[P_M2]) : mass10(par[P_M1]))]); } break;
@@ -208,7 +208,8 @@ static void key_light_apply(void)                  /* 0.6.3: the keys' backlight
     static const uint16_t NS[3] = {5000u, 1500u, 0u};
     uint32_t k, l = store.key_light > 2u ? 0u : store.key_light;
     fm1_led_bg_ns = NS[l];
-    for (k = 0; k < 41u; k++) fm1_led_back(k, l != 2u);
+    for (k = 0; k < 41u; k++) fm1_led_back(k, l != 2u && k != BTN_PLAY);
+    fm1_led_play_green(l != 2u, 1);                 /* 0.7.1: PLAY green, its backlight too */
 }
 static int32_t learn_par = -1;
 static char *msg_text(char *e, uint32_t st, uint32_t num)
@@ -653,6 +654,13 @@ static void app_step(void)
     if (bt_kept_new) { bt_kept_new = 0; settings_touch(); }
 #endif
     ant_step();                                     /* 0.7: the antenna (only listens: VIRGO + Bluetooth) */
+#if !defined(DINGHY_HOST) && !defined(GRANA_WEB)
+    fm1_app_ctx = page | (uint32_t)par[P_ANT] << 8 | (uint32_t)(ant_started & 3) << 12 | ant_ch << 16 | (uint32_t)GRANA_BT << 24
+#if GRANA_BT
+                  | (uint32_t)bt_on << 25 | (uint32_t)bt_up << 26
+#endif
+                  ;   /* 0.7.1: in the crash report (CTX) */
+#endif
     if (learn_on && fm1_ms - t_learn > 30000u) { learn_start(0); learn_say("LEARN: TEMPO SCADUTO", 0); if (page == PG_MIDI) dirty_cells |= 4u; }
     if (t_lmsg && fm1_ms - t_lmsg > 2500u) { t_lmsg = 0; lmsg[0] = 0; dirty_hdr = 1; if (page == PG_MIDI) dirty_cells = 0xF; }
     run_step();
@@ -684,7 +692,8 @@ static void app_step(void)
     fm1_led_key(BTN_SEQ, page == PG_CAMP);
     fm1_led_key(BTN_GLO, page == PG_MIX || page == PG_MIDI || page == PG_BT);
     fm1_led_key(BTN_ARP, page == PG_RUN || page == PG_DEJA || page == PG_TUR || page == PG_RIT || (run_on && par[P_RATE]));
-    fm1_led_key(BTN_PLAY, run_on && par[P_RATE] && (fm1_ms >> 9 & 1u));
+    fm1_led_key(BTN_PLAY, 0);
+    fm1_led_play_green(run_on && par[P_RATE] && (fm1_ms >> 9 & 1u), 0);   /* 0.7.1: green, not red */
     fm1_led_key(BTN_REC, nlog && fm1_ms - evlog[0].t < 300u);
     fm1_led_key(BTN_OCT_DOWN, octave < 0);
     fm1_led_key(BTN_OCT_UP, octave > 0);

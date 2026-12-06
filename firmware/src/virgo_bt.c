@@ -128,7 +128,10 @@ static void bt_boot(void)
  * and BLE's interrupts with Bluetooth off could crash the stack) */
 static uint8_t bt_on;
 static void bt_irqs_release(void) { fm1_ble_irqs_hold(!bt_on && ant_started == 1 ? 1 : 0); }
-static int bt_radio_start(void)                 /* the first ON: the radio, the baseband, the stack, advertising */
+static int bt_radio_start2(int adv);
+static int bt_radio_start(void) { return bt_radio_start2(1); }
+static int bt_radio_start2(int adv)             /* the first ON: the radio, the baseband, the stack, advertising (0.7.1: adv 0, for the
+                                                 * antenna with BLUETOOTH OFF: BLE never enabled, its interrupts never let through) */
 {
     uint8_t a[6], rnd;
     uint32_t i, f;
@@ -146,9 +149,9 @@ static int bt_radio_start(void)                 /* the first ON: the radio, the 
     ble_init(a, rnd);
     ble_rf_copy_get(store.bt_kept + 8, &bt_use);
     ble_hw_wl82_start(&bt_use);
-    ble_enable(1);                              /* advertising too: a computer may connect to GRANA as well */
+    if (adv) ble_enable(1);                     /* advertising too: a computer may connect to GRANA as well */
     irq_restore(f);
-    bt_irqs_release();
+    if (adv) bt_irqs_release();
     bt_up = 1;
     return 1;
 }
@@ -479,7 +482,7 @@ static void bt_strip(char *t)                   /* the tabs' strip on the BLUETO
 /* 0.7 ANTENNA: the radio for Wi-Fi. Bluetooth's start-up, then with BLUETOOTH OFF BLE off and its interrupts held */
 static int ant_radio_up(void)
 {
-    if (!bt_up && !bt_radio_start()) return 0;
+    if (!bt_up) return bt_radio_start2(bt_on);  /* 0.7.1: BLUETOOTH OFF, the radio alone: no BLE, its interrupts held throughout */
     if (!bt_on) { fm1_ble_irqs_hold(1); ble_ll_scan(0); ble_central_cancel(); ble_enable(0); }
     return 1;
 }

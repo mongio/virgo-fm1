@@ -1,4 +1,4 @@
-# Mario Texture's VIRGO 0.7 – onde gravitazionali per l'M-VAVE FM-1
+# Mario Texture's VIRGO 0.7.1 – onde gravitazionali per l'M-VAVE FM-1
 
 Firmware synth per l'FM-1: ogni nota è una coalescenza di buchi neri (inspiral → fusione → ringdown), 4 eventi insieme.
 Fratello di [GRANA](https://github.com/mongio/grana-fm1), costruito sullo stesso impianto (Dinghy / Felucca), GPL-3.0.
@@ -46,6 +46,19 @@ poi build/host/virgo build/host/out script.txt (schermi PPM e WAV; build/host/ub
 Preset e impostazioni in 0x93000..0x97000 (libera su FM-1): GRANA (preset a 0x97000, impostazioni a 0xFC000) resta intatto.
 Banca utente condivisa con GRANA a 0x9B000. Codice 154 KB (206 KB con BT), RAM 28,6 KB (39,3 KB), pool 278 KB.
 Carico audio misurato in fm1-emu: 2,1–2,7 ms su 5,8 con 4 eventi e tutti gli effetti.
+
+## Novità 0.7.1 – antenna più sicura, CERCA, PLAY verde
+
+- Con il Bluetooth spento l'antenna avvia la radio senza mai accendere il Bluetooth né le sue interruzioni (nella 0.7
+  per un attimo sì: probabile causa della schermata rossa).
+- Se la ricezione WiFi sbaglia 20 volte di fila l'antenna si ferma da sola: "ANTENNA FERMATA: ERRORI WIFI".
+- L'antenna cambia canale ogni 400 ms (prima 180).
+- ANTENNA: nuovo modo CERCA, l'ago va verso la stazione dell'evento che suona; più forte la rete, più vicino.
+- Pagina MIDI: BUCHI AUDIO (quante volte l'audio si è fermato più di 20 ms, e il più lungo), gli errori WiFi e quanto
+  dopo un cambio di canale è arrivato l'ultimo buco.
+- Schermata di crash: dopo il riavvio resta finché non si preme un tasto (registri, CTX con pagina, antenna,
+  Bluetooth), come Mariotronics.
+- PLAY verde al posto del rosso (il secondo LED del tasto, come Mariotronics 1.21), anche come luce di fondo.
 
 ## Novità 0.7 – l'antenna WiFi, la sintonia fluida
 

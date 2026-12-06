@@ -799,6 +799,16 @@ static void draw_midipic(void)
         e = cat_u(e, store.nlearn); cat(e, "/32");
         vg_text_al(120, 92, &F_SM, s, 0xC9D4E8, 256, 1);
     }
+    {   /* 0.7.1: the holes in the audio (and, with the antenna, its receive errors and how long after a channel change) */
+        char t[56], *e = cat(t, "BUCHI AUDIO ");
+        e = cat_u(e, au_gaps);
+        if (au_gaps) { e = cat(e, " (MAX "); e = cat_u(e, au_gap_ms); e = cat(e, " ms)"); }
+        if (ant_started) {
+            e = cat(e, "  WIFI ERR "); e = cat_u(e, ant_rx_err);
+            if (au_gaps && ant_gap_seen) { e = cat(e, "  CAN+"); e = cat_u(e, ant_gap_after); e = cat(e, "ms"); }
+        }
+        vg_text_al(120, 78, &F_XS, t, au_gaps ? C_AMBER : C_FAINT, 256, 1);
+    }
     {   /* the audio's load: the worst block of the last seconds, of the 5.8 ms there are */
         char t[48], *e = cat(t, "VIRGO v" APP_VER "  ");
 #ifdef FL_JEDEC_OK
@@ -1294,7 +1304,7 @@ static int32_t dial_x(int32_t pos8) { return 10 + pos8 * 220 / 25600; }   /* the
 static void draw_radio(void)
 {
     uint32_t c = PG_ACC[PG_RADIO], i, rr = (fm1_ms * 2654435761u) | 1u;
-    int32_t r = par[P_RADIO], dial = vis_dial, f = r ? vis_found : 0, yb = 92, nx, am = ant_started == 1 ? (int32_t)(par[P_ANT] & 3u) : 0;
+    int32_t r = par[P_RADIO], dial = vis_dial, f = r ? vis_found : 0, yb = 92, nx, am = ant_started == 1 ? (int32_t)par[P_ANT] : 0;
     static const uint16_t MCP[5] = {10, 30, 100, 300, 1000};
     static const char *const MCN[5] = {"1", "3", "10", "30", "100"};
     char s[32], *e;
@@ -1341,7 +1351,7 @@ static void draw_radio(void)
     value_text(P_DIAL, s);
     e = s; (void)e;
     if (am >= 2) {                                   /* 0.7: who moves the needle */
-        e = cat(s, am == 2 ? "ANTENNA: " : "MISTA: ");
+        e = cat(s, am == 2 ? "ANTENNA: " : am == 3 ? "MISTA: " : "CERCA: ");
         if (ant_pick >= 0) ant_net_name(e, (uint32_t)ant_pick); else cat(e, "CERCO...");
         vg_text(6, 126, &F_XS, s, 0x8CFFE6, 256);
     } else vg_text(6, 126, &F_XS, s, 0xFF8A70, 256);
@@ -1349,7 +1359,7 @@ static void draw_radio(void)
 /* ---- 0.7: ANTENNA: the networks heard, POTENZA and ETERE over time, the threshold */
 static void draw_antenna(void)
 {
-    uint32_t c = PG_ACC[PG_ANT], i, n = 0, mode = par[P_ANT] & 3u;
+    uint32_t c = PG_ACC[PG_ANT], i, n = 0, mode = par[P_ANT];
     int32_t y, gx = 10, gy = 115, gh = 24;
     char s[40], *e;
     draw_vbg(VIS_H);

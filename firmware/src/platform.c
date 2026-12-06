@@ -364,23 +364,56 @@ static void platform_poll(void)
     }
 }
 
+static void hex8(char *b, uint32_t v)
+{
+    uint32_t k;
+    for (k = 0; k < 8u; k++) b[k] = "0123456789ABCDEF"[(v >> (28u - 4u * k)) & 15u];
+    b[8] = 0;
+}
+/* VIRGO 0.7.1: the crash report (Mariotronics 1.20): the registers, the app's state (CTX: page, antenna, Bluetooth),
+ * the code addresses on the stack; after the reboot it stays until a key */
+static void crash_screen(const fm1_crash_t *c, int after_reboot)
+{
+    static const char *const label[12] = {"VEC", "PC", "RETS", "RETE", "SP", "CTX", "TIME s", "T1", "T2", "T3", "T4", "N"};
+    uint32_t v[12] = {c->vec, c->pc, c->rets, c->rete, c->sp, c->ctx, c->uptime_ms / 1000u,
+                      c->trail[0], c->trail[1], c->trail[2], c->trail[3], c->count}, i;
+    char b[12];
+    lcd_fill(0, 0, 240, 240, RGB(160, 0, 0));
+    draw_text_box(0, 2, 240, &FONT_S, APP_NAME " CRASH", C_WHITE, 1);
+    for (i = 0; i < 12u; i++) {
+        hex8(b, v[i]);
+        draw_text_box(14, 20 + i * 16, 70, &FONT_S, label[i], C_WHITE, 0);
+        draw_text_box(90, 20 + i * 16, 140, &FONT_S, b, C_WHITE, 0);
+    }
+    draw_text_box(0, 220, 240, &FONT_S, after_reboot ? "FAI UNA FOTO, POI UN TASTO" : "RIAVVIO...", C_WHITE, 1);
+}
 static void fm1_fault(const fm1_crash_t *c)
 {
-    char b[12];
-    uint32_t i, t0, v[3] = {c->vec, c->pc, c->rets};
+    uint32_t t0;
     fm1_audio_stop();
-    lcd_fill(0, 0, 240, 240, RGB(160, 0, 0));
-    draw_text_box(0, 20, 240, &FONT_S, APP_NAME " CRASH", C_WHITE, 1);
-    for (i = 0; i < 3u; i++) {
-        uint32_t k;
-        for (k = 0; k < 8u; k++) b[k] = "0123456789ABCDEF"[(v[i] >> (28u - 4u * k)) & 15u];
-        b[8] = 0;
-        draw_text_box(10, 60 + i * 20, 220, &FONT_S, b, C_WHITE, 0);
-    }
+    crash_screen(c, 0);
     t0 = fm1_ticks();
-    while ((uint32_t)(fm1_ticks() - t0) < 8000u * 1000u * FM1_TICKS_PER_US)
+    while ((uint32_t)(fm1_ticks() - t0) < 3000u * 1000u * FM1_TICKS_PER_US)
         fm1_wdt_feed();
     fm1_reboot();
+}
+static void crash_report(void)
+{
+    uint32_t t0 = fm1_ms, held;
+    if (fm1_crash.magic != FM1_CRASH_MAGIC || fm1_crash.shown)
+        return;
+    crash_screen(&fm1_crash, 1);
+    lcd_sync();
+    fm1_delay_ms(400);
+    held = fm1_in.buttons | fm1_in.notes;
+    while (fm1_ms - t0 < 600000u) {
+        uint32_t now = fm1_in.buttons | fm1_in.notes;
+        fm1_wdt_feed();
+        if (now & ~held) break;
+        held &= now;
+    }
+    fm1_crash.shown = 1;
+    lcd_fill(0, 0, 240, 240, C_BLACK);
 }
 
 void fm1_cstart(void)
@@ -420,6 +453,7 @@ void fm1_cstart(void)
     fm1_timer5_start(isr_timer5, 4);
     fm1_guard_lock_top();
     fm1_irq_enable_all();
+    crash_report();                             /* VIRGO 0.7.1 */
     app_main();
     for (;;)
         platform_poll();
