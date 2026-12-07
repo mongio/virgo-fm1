@@ -12,7 +12,7 @@ in the catalogue, a detector you can tune like a radio, a long dense reverb with
 > uninstalls over USB; to go back to the stock firmware, reinstall it with the official updater or the
 > [FM-1 Firmware Hub](https://fm1.designburgapps.com). Use at your own risk.
 
-Version **0.6.3**. Sister of [GRANA](https://github.com/mongio/grana-fm1), the granular firmware for the same device.
+Version **0.7.1**. Sister of [GRANA](https://github.com/mongio/grana-fm1), the granular firmware for the same device.
 
 <p align="center"><img src="docs/intro.png" width="240" alt="VIRGO's opening screen"></p>
 <p align="center"><img src="docs/screens.png" width="720" alt="Eight of VIRGO's pages: source, chirp, ringdown, interferometer, reverb, shimmer, radio, déjà vu"></p>
@@ -33,6 +33,16 @@ The packages `virgo-X.Y.fwsc` and `virgo-X.Y-bluetooth.fwsc` in the Releases are
 **Recovery**: power the FM-1 on while holding **OCT−**: only the USB updater starts, and you can install again. For the
 worst case use the first-aid kit in [GRANA's `rescue/`](https://github.com/mongio/grana-fm1/tree/main/rescue): it puts
 GRANA back, then install VIRGO from its editor.
+
+## New in 0.7 / 0.7.1
+
+- **ANTENNA** (ENV ×3, VIRGO + Bluetooth only): the FM-1's Wi-Fi listens to the networks around (name, channel,
+  strength of their beacons; it never joins one). Three signals, POTENZA (strength), ETERE (how much it moves) and
+  RETI (how many), are MOD sources; SOGLIA fires an event when the ether passes it. Modes ASCOLTO, SINTONIA (the
+  RADIO tunes itself to the networks), MISTA (the ether moves the needle around yours), CERCA (the needle seeks the
+  sounding event; the stronger the network, the closer). The listening code comes from Mariotronics.
+- **SINTONIA** glides and turns in tenths when the knob turns slowly; it is also a MOD destination.
+- PLAY lights green. A crash report stays on screen after the restart; the MIDI page counts holes in the audio.
 
 ## The physics inside
 
