@@ -727,7 +727,11 @@ static void app_step(void)
         was_saving = save_mode;
     }
     if (!save_mode) {
-        for (k = 0; k < 4u; k++) if (t_touch[k] && fm1_ms - t_touch[k] > 2500u && fm1_ms - t_touch[k] < 2600u) dirty_cells |= 1u << k;
+        {   /* 0.7.2: the large knob comes and goes: the whole row again */
+            static int pop_was = -1;
+            int pop = knob_pop();
+            if (pop != pop_was) { pop_was = pop; dirty_cells = 0xF; }
+        }
         if (page == PG_MIDI && clk_ext) { static uint32_t t_mc; if (fm1_ms - t_mc > 500u) { t_mc = fm1_ms; dirty_cells |= 1u; } }
         for (k = 0; k < 4u; k++) if (dirty_cells >> k & 1u) { draw_cell(k); dirty_cells &= ~(1u << k); }
     }

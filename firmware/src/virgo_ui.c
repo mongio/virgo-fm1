@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
 /* VIRGO's screen: 240 x 240. A header (22 px: the preset, the page, the four events, Bluetooth), the picture (128 px),
- * the four knobs (two rows of 45). Smooth lines and type (vgfx.c), a dark palette, one accent a page. Included by virgo.c. */
+ * the four knobs (0.7.2: one row, as the FM-1's). Smooth lines and type (vgfx.c), a dark palette, one accent a page. Included by virgo.c. */
 #define HDR_H 22
 #define VIS_Y 22
 #define VIS_H 128
@@ -229,13 +229,57 @@ static void draw_gauge(int32_t cx, int32_t cy, uint32_t num, uint32_t den, uint3
     vg_arc(cx * 16, cy * 16, 13 * 16, 48, 384u, len, acc, 256);
     vg_disc(cx * 16 + ((dx * 13 * 16) >> 15), cy * 16 + ((dy * 13 * 16) >> 15), 40, 0xFFFFFF, 256);
 }
+/* 0.7.2: the knobs in one row, as the FM-1's four: a column of 60 each (a short name, the arc, the value). Turning
+ * one, for 1.3 s its full name and value in large over the row. */
+static const char *const SHORTN[][2] = {
+    {"PRECESSIONE", "PRECESS."}, {"SMORZAMENTO", "SMORZ."}, {"QUANTISTICO", "QUANT."}, {"SATURAZIONE", "SATUR."},
+    {"INTERVALLO", "INTERV."}, {"GERARCHIA", "GERARC."}, {"RISONANZA", "RISON."}, {"DESTINAZIONE", "DEST."},
+    {"QUANTIT\x83", "QUANT."}, {"VEL. LFO", "VEL.LFO"}, {"FORMA LFO", "FORMA"}, {"TEMPO ECO", "T. ECO"},
+    {"SOSPENSIONE", "SOSPENS."}, {"BRILLANZA", "BRILL."}, {"MOVIMENTO", "MOVIM."}, {"PRE-DELAY", "PREDEL."},
+    {"LUNGHEZZA", "LUNGH."}, {"DISPERSIONE", "DISPERS."}, {"SELETTIVIT\x83", "SELETT."}, {"COMP/LIMIT", "COMP."},
+    {"ESTENSIONE", "ESTENS."}, {"ROTAZIONE", "ROTAZ."}, {"LISCIATURA", "LISCIAT."}, {"SINTONIA FINE", "FINE"},
+    {"DIVISORE A", "DIV. A"}, {"DIVISORE B", "DIV. B"}, {"SFASAMENTO", "SFASAM."}, {"LUCE TASTI", "LUCE"},
+    {"RIVERBERO", "RIVERB."}, {"CODA RIV.", "CODA R."}, {"ALGORITMO", "ALGOR."}, {"FREQUENZA", "FREQ."},
+    {"DISTANZA", "DISTAN."}, {"DISTANZE", "DISTAN."}, {"SORGENTE", "SORG."}, {"DIVISORI", "DIVIS."},
+    {"APERTURA", "APERT."}, {"BLUETOOTH", "BT"}, {"DISPOSITIVO", "DISPOS."},
+    {"ARMONICHE", "ARMON."}, {"PARTENZA", "PARTEN."}};
+static int knob_pop(void)                           /* the knob shown in large (turned in the last 1.3 s), or -1 */
+{
+    uint32_t k;
+    int32_t last = -1;
+    for (k = 0; k < 4u; k++)
+        if (t_touch[k] && fm1_ms - t_touch[k] < 1300u && (last < 0 || (int32_t)(t_touch[k] - t_touch[last]) > 0)) last = (int32_t)k;
+    return last;
+}
+static void short_name(const char *lab, char *sh)
+{
+    uint32_t i, n = 0;
+    for (i = 0; i < sizeof SHORTN / sizeof SHORTN[0]; i++) {
+        const char *a = SHORTN[i][0], *b = lab;
+        while (*a && *a == *b) { a++; b++; }
+        if (!*a && !*b) { lab = SHORTN[i][1]; break; }
+    }
+    while (lab[n] && n < 11u) { sh[n] = lab[n]; n++; }
+    sh[n] = 0;
+    while (n > 3u && vg_text_w(&F_XS, sh) > 58) { sh[n - 2u] = '.'; sh[n - 1u] = 0; n--; }   /* (none should need it) */
+}
+static void short_value(char *s)                    /* too wide for 58 px: without spaces, then cut */
+{
+    uint32_t i, j, n;
+    if (vg_text_w(&F_SM, s) <= 58 || vg_text_w(&F_XS, s) <= 58) return;
+    for (i = j = 0; s[i]; i++) if (s[i] != ' ') s[j++] = s[i];
+    s[j] = 0;
+    n = j;
+    if (vg_text_w(&F_XS, s) <= 58) return;
+    while (n > 3u && vg_text_w(&F_XS, s) > 58) { s[n - 2u] = '.'; s[--n] = 0; }   /* cut, a full stop where it was cut */
+}
 static void draw_cell(uint32_t c)
 {
-    char s[40];
+    char s[40], sh[12];
     const char *lab = "";
-    uint32_t acc = page < NPAGE + 2u ? PG_ACC[page] : C_CYAN, hot = t_touch[c] && fm1_ms - t_touch[c] < 2500u, num = 0, den = 0, hi = 0;
+    uint32_t acc = page < NPAGE + 2u ? PG_ACC[page] : C_CYAN, num = 0, den = 0, hi = 0, k;
+    int pop = knob_pop();
     s[0] = 0;
-    vg_begin(120, 45, 0x070A14);
     if (page < NPAGE) {
         uint32_t p = pp(page, c);
         if (p >= NP) p = NP - 1u;
@@ -251,14 +295,31 @@ static void draw_cell(uint32_t c)
 #if GRANA_BT
     else if (page == PG_BT) bt_cell(c, &lab, s, &hi);
 #endif
-    if (hot) vg_rect(0, 0, 120, 45, acc, 18);
-    if (den) draw_gauge(21, 23, num > den ? den : num, den, acc);
-    else vg_ring(21 * 16, 23 * 16, 13 * 16, 24, hi ? acc : 0x1E2740, 256);
-    vg_text(42, 18, vg_text_w(&F_SM, lab) > 76 ? &F_XS : &F_SM, lab, hot ? C_TXT : C_DIM, 256);
-    vg_text(42, 38, vg_fit(s, 76), s, hi ? acc : C_TXT, 256);
-    if (!(c & 1u)) vg_rect(119, 4, 1, 37, 0x141B2B, 256);
-    if (c < 2u) vg_rect(0, 44, 120, 1, 0x141B2B, 256);
-    cv_blit((c & 1u) * 120u, CELL_Y + (c >> 1) * 45u);
+    if (pop >= 0 && (uint32_t)pop != c) return;     /* the large one covers the row */
+    if (pop >= 0) {                                 /* the knob being turned: its whole name, its value large */
+        vg_begin(240, 88, 0x070A14);
+        vg_rect(0, 0, 240, 88, acc, 18);
+        if (den) {
+            uint32_t len = 768u * (num > den ? den : num) / den, a = (384u + len) & 1023u;
+            vg_arc(40 * 16, 46 * 16, 26 * 16, 64, 384u, 768u, 0x1E2740, 256);
+            vg_arc(40 * 16, 46 * 16, 26 * 16, 64, 384u, len, acc, 256);
+            vg_disc(40 * 16 + ((cos_q15(a << 22) * 26 * 16) >> 15), 46 * 16 + ((sin_q15(a << 22) * 26 * 16) >> 15), 56, 0xFFFFFF, 256);
+        } else vg_ring(40 * 16, 46 * 16, 26 * 16, 40, hi ? acc : 0x1E2740, 256);
+        for (k = 0; k < 4u; k++) vg_rect(84 + (int32_t)k * 10, 12, 6, 3, k == c ? acc : 0x2A3348, 256);   /* which knob */
+        vg_text(84, 38, &F_SM, lab, C_TXT, 256);
+        vg_text(84, 72, vg_fit(s, 150), s, hi ? acc : C_TXT, 256);
+        cv_blit(0, CELL_Y);
+        return;
+    }
+    short_name(lab, sh);
+    short_value(s);
+    vg_begin(60, 88, 0x070A14);
+    vg_text_al(30, 14, &F_XS, sh, C_DIM, 256, 1);
+    if (den) draw_gauge(30, 42, num > den ? den : num, den, acc);
+    else vg_ring(30 * 16, 42 * 16, 13 * 16, 24, hi ? acc : 0x1E2740, 256);
+    vg_text_al(30, 78, vg_text_w(&F_SM, s) <= 58 ? &F_SM : &F_XS, s, hi ? acc : C_TXT, 256, 1);
+    if (c < 3u) vg_rect(59, 6, 1, 76, 0x141B2B, 256);
+    cv_blit(c * 60u, CELL_Y);
 }
 static void draw_name(void)                         /* SAVE: the name, where the knobs were */
 {
