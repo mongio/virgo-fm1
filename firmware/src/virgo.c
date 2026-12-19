@@ -114,16 +114,16 @@ static const char *const PNAME[NP] = {"MASSA 1", "MASSA 2", "ROTAZIONE", "DISTAN
                                       "RITMO", "PASSI", "COLPI", "ROTAZIONE",
                                       "ANTENNA", "RETE", "SOGLIA", "LISCIATURA",
                                       "SINTONIA FINE"};
-static const char *const PAGE[NPAGE + 2u] = {"SORGENTE", "CHIRP", "RINGDOWN", "INTERFEROMETRO", "RUMORE", "CIELO", "RUN",
+static const char *const PAGE[NPAGE + 3u] = {"SORGENTE", "CHIRP", "RINGDOWN", "INTERFEROMETRO", "RUMORE", "CIELO", "RUN",
                                              "CAMPIONE", "AUDIO", "MOTORE", "ARMONIA", "FUSIONI", "FILTRO", "MOD A", "MOD B",
                                              "SPAZIO", "FINALE", "RIVERBERO", "D\x86J\x83 VU", "RADIO", "SHIMMER", "EVENTO", "TURING", "RITMO",
-                                             "ANTENNA", "MIDI", "BLUETOOTH"};
+                                             "ANTENNA", "MIDI", "BLUETOOTH", "SCHERMO"};
 enum { PG_SORG, PG_CHIRP, PG_RING, PG_INT, PG_RUM, PG_CIELO, PG_RUN, PG_CAMP, PG_MIX, PG_MOT, PG_ARM, PG_FUS, PG_FILT,
-       PG_MODA, PG_MODB, PG_SPAZ, PG_FINE, PG_RIV, PG_DEJA, PG_RADIO, PG_SHIM, PG_EVT, PG_TUR, PG_RIT, PG_ANT, PG_MIDI, PG_BT };
-static const uint32_t PG_ACC[NPAGE + 2u] = {0x6FE3FF, 0xFFB35C, 0xB28CFF, 0xFF7A5C, 0x7DFFB0, 0x9FC4FF, 0x6FE3FF,
+       PG_MODA, PG_MODB, PG_SPAZ, PG_FINE, PG_RIV, PG_DEJA, PG_RADIO, PG_SHIM, PG_EVT, PG_TUR, PG_RIT, PG_ANT, PG_MIDI, PG_BT, PG_SCR };   /* 0.7.3: SCHERMO (GLO, after AUDIO) */
+static const uint32_t PG_ACC0[NPAGE + 3u] = {0x6FE3FF, 0xFFB35C, 0xB28CFF, 0xFF7A5C, 0x7DFFB0, 0x9FC4FF, 0x6FE3FF,
                                             0xFFD27A, 0xC9D4E8, 0xFF8FD8, 0xFFE07A, 0xB2F0FF, 0x8CF0C8, 0xD0A8FF, 0xD0A8FF,
                                             0x7FB8FF, 0xFFB35C, 0x9EC8FF, 0x6FE3FF, 0xFFC86B, 0xE6C8FF, 0xFF9E7A, 0x9CFFB8, 0xFFD06F,
-                                            0x8CFFE6, 0xC9D4E8, 0x6FE3FF};
+                                            0x8CFFE6, 0xC9D4E8, 0x6FE3FF, 0xC9D4E8};
 /* SELECT: the pages as the buttons open them, HOME, SEL, EDIT, FX, ENV, LFO, ARP, SEQ, GLO */
 static const uint8_t PG_ORDER[NPAGE] = {PG_SORG, PG_ARM, PG_FUS, PG_CHIRP, PG_FINE, PG_MOT, PG_EVT, PG_RING, PG_FILT, PG_INT, PG_RIV,
                                         PG_SHIM, PG_SPAZ, PG_RUM, PG_RADIO, PG_ANT, PG_MODA, PG_MODB, PG_CIELO, PG_RUN, PG_DEJA, PG_TUR, PG_RIT,
@@ -179,6 +179,7 @@ static const char *const NOTEN[3] = {"LIBERE", "TURING", "SUBARMONICHE"};
 static const char *const RITN[3] = {"CASO", "EUCLIDEO", "POLIRITMO"};
 
 static uint8_t par[NP];
+static uint8_t pcol;                                /* 0.7.3: the preset's colour (its record's p[NP]): 0 PAGINE, 1..6 */
 static uint32_t dial_total(void) { uint32_t t = par[P_DIAL] * 10u + par[P_DIALF]; return t > 1000u ? 1000u : t; }   /* 0.7: SINTONIA, tenths */
 static void dial_update(void);
 static uint32_t gov_max, lim_seen;                  /* (the screen: the governor and the limiter, see virgo_dsp.c) */
@@ -985,7 +986,7 @@ static struct {
     uint8_t ver, cur, clk_in, clk_out, nlearn, rx, run_on, oct;
     learn_t lr[NLEARN];
     uint8_t bt_auto, bt_mode, bt_dev_ok, bt_dev_rand;
-    uint8_t bt_dev_addr[6], bt_pad[2];
+    uint8_t bt_dev_addr[6], zoom_off, scol;   /* 0.7.3 (were padding, 0): INGRANDIMENTO NO; COLORE 0 PAGINE, 1 PRESET, 2..7 a colour */
     char bt_dev_name[20];
     uint8_t bt_kept[112];
     uint8_t bt_bonded, bt_ediv[2], key_light;   /* 0.6.3: key_light (was padding, 0): 0 PIENA, 1 MEZZA, 2 SPENTA */
@@ -1162,6 +1163,7 @@ static void preset_recall(uint32_t i)
     t_cur = fm1_ms;
     if (!pr[cur_preset].used) { edited = 1; return; }
     for (k = 0; k < NP; k++) par[k] = pr[cur_preset].p[k];
+    pcol = pr[cur_preset].p[NP] > 6u ? 0u : pr[cur_preset].p[NP];   /* 0.7.3: its colour (dirty_hdr/cells below redraw) */
     if (par[P_SND] > nsnd) par[P_SND] = 0;
     edited = 0;
     engine_update();

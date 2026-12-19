@@ -6,6 +6,14 @@
 #define VIS_H 128
 #define CELL_Y 150
 #define C_TXT 0xEEF4FF
+/* 0.7.3: COLORE (GLO > SCHERMO): each page its own (PAGINE), the preset's, or one for all */
+static const uint32_t SCOL[6] = {0x7DFFB0, 0xFFB35C, 0x9FD8FF, 0xFF6A5A, 0xC09CFF, 0xEEF4FF};   /* VERDE AMBRA GHIACCIO ROSSO VIOLA BIANCO */
+static uint32_t pg_acc(uint32_t p)
+{
+    uint32_t m = store.scol > 7u ? 0u : store.scol;
+    if (m == 1u) m = pcol ? pcol + 1u : 0u;
+    return m >= 2u ? SCOL[m - 2u] : PG_ACC0[p < NPAGE + 3u ? p : 0u];
+}
 #undef C_DIM
 #define C_DIM 0x8392AD
 #define C_FAINT 0x4A5570
@@ -161,7 +169,7 @@ static void draw_batt(int32_t x, int32_t y)          /* 20 x 10 and the pole */
 static void draw_header(void)
 {
     char s[40];
-    uint32_t acc = page < NPAGE + 2u ? PG_ACC[page] : C_CYAN, v;
+    uint32_t acc = page < NPAGE + 3u ? pg_acc(page) : C_CYAN, v;
     vg_begin(240, HDR_H, 0x0A0F1D);
     vg_rect(0, HDR_H - 1, 240, 1, 0x1A2236, 256);
     if (lmsg[0]) {
@@ -183,12 +191,12 @@ static void draw_header(void)
         char *e = cat_u(s, pi + 1u);
         *e++ = ' '; *e = 0;
         x = vg_text(x, 16, &F_SM, s, C_FAINT, 256);
-        pw = (uint32_t)vg_text_w(&F_SM, page < NPAGE + 2u ? PAGE[page] : "");
+        pw = (uint32_t)vg_text_w(&F_SM, page < NPAGE + 3u ? PAGE[page] : "");
         vg_clip(0, 0, 176 - (int32_t)pw - 6, HDR_H);
         x = vg_text(x, 16, &F_TI, preset_name(pi), pend_preset >= 0 ? C_DIM : C_TXT, 256);
         if (edited && pend_preset < 0) vg_disc((x + 4) * 16, 9 * 16, 32, C_AMBER, 256);
         vg_noclip();
-        vg_text_al(176, 15, &F_SM, page < NPAGE + 2u ? PAGE[page] : "", acc, 256, 2);
+        vg_text_al(176, 15, &F_SM, page < NPAGE + 3u ? PAGE[page] : "", acc, 256, 2);
     }
     for (v = 0; v < NV; v++) {                      /* the four events */
         int32_t x = 184 + (int32_t)v * 6;           /* (0.6: 20 px to the left, for the battery) */
@@ -237,16 +245,36 @@ static const char *const SHORTN[][2] = {
     {"QUANTIT\x83", "QUANT."}, {"VEL. LFO", "VEL.LFO"}, {"FORMA LFO", "FORMA"}, {"TEMPO ECO", "T. ECO"},
     {"SOSPENSIONE", "SOSPENS."}, {"BRILLANZA", "BRILL."}, {"MOVIMENTO", "MOVIM."}, {"PRE-DELAY", "PREDEL."},
     {"LUNGHEZZA", "LUNGH."}, {"DISPERSIONE", "DISPERS."}, {"SELETTIVIT\x83", "SELETT."}, {"COMP/LIMIT", "COMP."},
-    {"ESTENSIONE", "ESTENS."}, {"ROTAZIONE", "ROTAZ."}, {"LISCIATURA", "LISCIAT."}, {"SINTONIA FINE", "FINE"},
+    {"ESTENSIONE", "ESTENS."}, {"ROTAZIONE", "ROTAZ."}, {"LISCIATURA", "LISCIAT."}, {"SINTONIA FINE", "FINE"}, {"INGRANDIMENTO", "INGRAND."},
     {"DIVISORE A", "DIV. A"}, {"DIVISORE B", "DIV. B"}, {"SFASAMENTO", "SFASAM."}, {"LUCE TASTI", "LUCE"},
     {"RIVERBERO", "RIVERB."}, {"CODA RIV.", "CODA R."}, {"ALGORITMO", "ALGOR."}, {"FREQUENZA", "FREQ."},
     {"DISTANZA", "DISTAN."}, {"DISTANZE", "DISTAN."}, {"SORGENTE", "SORG."}, {"DIVISORI", "DIVIS."},
     {"APERTURA", "APERT."}, {"BLUETOOTH", "BT"}, {"DISPOSITIVO", "DISPOS."},
     {"ARMONICHE", "ARMON."}, {"PARTENZA", "PARTEN."}};
-static int knob_pop(void)                           /* the knob shown in large (turned in the last 1.3 s), or -1 */
+/* 0.7.3 GLO > SCHERMO: INGRANDIMENTO, LUCE TASTI (from MIDI), COLORE, the preset's colour */
+static const char *const SCOLN[8] = {"PAGINE", "PRESET", "VERDE", "AMBRA", "GHIACCIO", "ROSSO", "VIOLA", "BIANCO"};
+static const char *const SCR_PN[4] = {"INGRANDIMENTO", "LUCE TASTI", "COLORE", "PRESET"};
+static void scr_value(uint32_t c, char *s)
+{
+    *s = 0;
+    switch (c) {
+    case 0: cat(s, store.zoom_off ? "NO" : "SI"); break;
+    case 1: cat(s, store.key_light == 1u ? "MEZZA" : store.key_light == 2u ? "SPENTA" : "PIENA"); break;
+    case 2: cat(s, SCOLN[store.scol > 7u ? 0u : store.scol]); break;
+    default: if (store.scol != 1u) cat(s, "-"); else cat(s, pcol ? SCOLN[pcol + 1u] : "PAGINE"); break;
+    }
+}
+static uint32_t knob_hot(void)                      /* 0.7.3: the knobs turned in the last 1.3 s (a mask) */
+{
+    uint32_t k, m = 0;
+    for (k = 0; k < 4u; k++) if (t_touch[k] && fm1_ms - t_touch[k] < 1300u) m |= 1u << k;
+    return m;
+}
+static int knob_pop(void)                           /* the knob shown in large (turned in the last 1.3 s), or -1; 0.7.3: INGRANDIMENTO NO, none */
 {
     uint32_t k;
     int32_t last = -1;
+    if (store.zoom_off) return -1;
     for (k = 0; k < 4u; k++)
         if (t_touch[k] && fm1_ms - t_touch[k] < 1300u && (last < 0 || (int32_t)(t_touch[k] - t_touch[last]) > 0)) last = (int32_t)k;
     return last;
@@ -277,7 +305,7 @@ static void draw_cell(uint32_t c)
 {
     char s[40], sh[12];
     const char *lab = "";
-    uint32_t acc = page < NPAGE + 2u ? PG_ACC[page] : C_CYAN, num = 0, den = 0, hi = 0, k;
+    uint32_t acc = page < NPAGE + 3u ? pg_acc(page) : C_CYAN, num = 0, den = 0, hi = 0, k;
     int pop = knob_pop();
     s[0] = 0;
     if (page < NPAGE) {
@@ -288,9 +316,14 @@ static void draw_cell(uint32_t c)
         num = par[p]; den = PMAX[p];
         if (p == P_SND) den = nsnd ? nsnd : 1u;
     } else if (page == PG_MIDI) {
-        lab = MIDI_PN[c];
+        lab = c == 3u ? "-" : MIDI_PN[c];
         midi_value(c, s);
         hi = c == 2u && learn_on;
+    } else if (page == PG_SCR) {                    /* 0.7.3 */
+        lab = SCR_PN[c];
+        scr_value(c, s);
+        if (c == 2u) { num = store.scol > 7u ? 0u : store.scol; den = 7; }
+        if (c == 3u && store.scol == 1u) { num = pcol; den = 6; }
     }
 #if GRANA_BT
     else if (page == PG_BT) bt_cell(c, &lab, s, &hi);
@@ -314,7 +347,8 @@ static void draw_cell(uint32_t c)
     short_name(lab, sh);
     short_value(s);
     vg_begin(60, 88, 0x070A14);
-    vg_text_al(30, 14, &F_XS, sh, C_DIM, 256, 1);
+    if (store.zoom_off && knob_hot() >> c & 1u) vg_rect(0, 0, 60, 88, acc, 30);   /* 0.7.3: the knob being turned, lit */
+    vg_text_al(30, 14, &F_XS, sh, store.zoom_off && knob_hot() >> c & 1u ? C_TXT : C_DIM, 256, 1);
     if (den) draw_gauge(30, 42, num > den ? den : num, den, acc);
     else vg_ring(30 * 16, 42 * 16, 13 * 16, 24, hi ? acc : 0x1E2740, 256);
     vg_text_al(30, 78, vg_text_w(&F_SM, s) <= 58 ? &F_SM : &F_XS, s, hi ? acc : C_TXT, 256, 1);
@@ -784,7 +818,7 @@ static void draw_mix(void)                          /* 0.5: AUDIO: the levels, t
     char s[24], *e;
     int32_t i, l0 = vis_lvl[0], l1 = vis_lvl[1], red;
     static int32_t pk[2];
-    uint32_t c = PG_ACC[PG_MIX], v = par[P_STEREO];
+    uint32_t c = pg_acc(PG_MIX), v = par[P_STEREO];
     draw_vbg(VIS_H);
     for (i = 0; i < 2; i++) {                       /* the levels, with a slow peak */
         int32_t l = i ? l1 : l0, w = l * 150 / 32767;
@@ -825,7 +859,7 @@ static void draw_mix(void)                          /* 0.5: AUDIO: the levels, t
 }
 static void draw_shimmer(void)                      /* the tail's partials climbing (or sinking), the kind's step */
 {
-    uint32_t c = PG_ACC[PG_SHIM], t = par[P_SHTYPE] % 5u, a = par[P_SHIM], k, j;
+    uint32_t c = pg_acc(PG_SHIM), t = par[P_SHTYPE] % 5u, a = par[P_SHIM], k, j;
     int32_t dq = t == 4u ? 4096 : eng.sh_dq;         /* SPIRALE drawn as its first steps */
     int32_t base = dq < 0 ? 36 : 104;
     char s[32], *e;
@@ -910,7 +944,7 @@ static void op_node(int32_t x, int32_t y, const char *t, uint32_t c, uint32_t li
 /* 0.3: the engines' pictures (MOTORE 2..5) */
 static void draw_engine(void)
 {
-    uint32_t c = PG_ACC[PG_MOT], eg = par[P_ENG], amt = par[P_IDX], k;
+    uint32_t c = pg_acc(PG_MOT), eg = par[P_ENG], amt = par[P_IDX], k;
     int32_t v = latest_voice(), i, live = 0;
     static int16_t ys[220];
     char s[32], *e;
@@ -1002,7 +1036,7 @@ static void draw_motore(void)
         {{44, 82}, {44, 36}, {100, 82}, {150, 82}}};  /* CAMPANA */
     static const uint8_t OUT[5] = {15, 3, 1, 1, 13};   /* the operators to the output, bits */
     int32_t v = latest_voice(), k, lit = 0, eng = par[P_ENG], al = par[P_ALG] ? par[P_ALG] : 1, a = eng ? al : 0;
-    uint32_t c = PG_ACC[PG_MOT], b10 = 0;
+    uint32_t c = pg_acc(PG_MOT), b10 = 0;
     char s[32], *e;
     if (par[P_ENG] >= 2u) { draw_engine(); return; }
     draw_vbg(VIS_H);
@@ -1043,7 +1077,7 @@ static void triad_name(char *s, uint32_t root, uint32_t mn) { char *e = cat(s, N
 static void draw_armonia(void)
 {
     int32_t cx = 66, cy = 68, R = 46, k;
-    uint32_t mk = scale_mask(par[P_SPIN]), ton = par[P_TONIC] % 12u, c = PG_ACC[PG_ARM];
+    uint32_t mk = scale_mask(par[P_SPIN]), ton = par[P_TONIC] % 12u, c = pg_acc(PG_ARM);
     int32_t pt[12][2], tr[3];
     char s[32], *e;
     draw_vbg(VIS_H);
@@ -1087,7 +1121,7 @@ static uint16_t fu_m[8];
 static uint32_t fu_n, fu_seen;
 static void draw_fusioni(void)
 {
-    uint32_t c = PG_ACC[PG_FUS], i, n;
+    uint32_t c = pg_acc(PG_FUS), i, n;
     char s[32], *e;
     if (hier_n != fu_seen) {                        /* a new event in the chain */
         if (hier_n < fu_seen || !hier_n) fu_n = 0;
@@ -1128,7 +1162,7 @@ static void draw_filtro(void)
     static int16_t ys[220];
     int32_t i, x0 = 8, n = 220, y0 = 20, y1 = 112, v = latest_voice(), ft = par[P_FTYPE];
     int32_t lfc, lmark = -1, lo = log2_q16(25u * 16u);   /* the axis: 25 Hz .. 8 kHz, log2 of Hz16 */
-    uint32_t c = PG_ACC[PG_FILT], qq8 = 154u + par[P_RES] * 26u, fc;
+    uint32_t c = pg_acc(PG_FILT), qq8 = 154u + par[P_RES] * 26u, fc;
     char s[32], *e;
     draw_vbg(VIS_H);
     if (v >= 0 && vis[v].stage != ST_OFF && vis[v].fc_hz > 0) fc = (uint32_t)vis[v].fc_hz;
@@ -1179,7 +1213,7 @@ static int16_t mh[2][110];
 static uint32_t mh_w[2];
 static void draw_spazio(void)
 {
-    uint32_t c = PG_ACC[PG_SPAZ], co = par[P_CORO], eco = par[P_ECO], fb = par[P_EFB], k;
+    uint32_t c = pg_acc(PG_SPAZ), co = par[P_CORO], eco = par[P_ECO], fb = par[P_EFB], k;
     int32_t i;
     static int16_t y1[100], y2[100];
     char s[40], *e;
@@ -1219,7 +1253,7 @@ static void draw_spazio(void)
 }
 static void draw_mod(void)
 {
-    uint32_t w = page == PG_MODB, c = PG_ACC[page], src = par[w ? P_MS2 : P_MS1], dst = par[w ? P_MD2 : P_MD1], i;
+    uint32_t w = page == PG_MODB, c = pg_acc(page), src = par[w ? P_MS2 : P_MS1], dst = par[w ? P_MD2 : P_MD1], i;
     int32_t amt = (int32_t)par[w ? P_MA2 : P_MA1] - 100, x0 = 8, n = 110, mid = 72;
     static int16_t ys[110];
     char s[32], *e;
@@ -1255,7 +1289,7 @@ static void draw_mod(void)
 static void draw_finale(void)
 {
     static int16_t ys[230];
-    uint32_t c = PG_ACC[PG_FINE], i, n = 230, xi = 150, xh, xg, sosp = par[P_SOSP], appr = par[P_APPR];
+    uint32_t c = pg_acc(PG_FINE), i, n = 230, xi = 150, xh, xg, sosp = par[P_SOSP], appr = par[P_APPR];
     int32_t oct = part_oct16(par[P_PART]), top = (int32_t)log2_q16((47186u + (uint32_t)par[P_SPIN] * 66u) * 2u) - (17 << 16) + ((int32_t)par[P_PICCO] - 50) * 1311;
     int32_t pe = (int32_t)(exp2_q16(((int32_t)par[P_FINALE] - 50) * 2097) >> 4);   /* Q12 */
     uint32_t K = (exp2_q16(oct * 8 / 3) >> 8) - 256u;
@@ -1300,7 +1334,7 @@ static void draw_finale(void)
 }
 static void draw_riverbero(void)
 {
-    uint32_t c = PG_ACC[PG_RIV], i, dens = par[P_RDENS], pre = (uint32_t)par[P_RPRE] * par[P_RPRE] / 100u, rr = 0x51ED1234u;
+    uint32_t c = pg_acc(PG_RIV), i, dens = par[P_RDENS], pre = (uint32_t)par[P_RPRE] * par[P_RPRE] / 100u, rr = 0x51ED1234u;
     int32_t dec = eng.r_dec, l, x0 = 8, w = 226, y0 = 112, hgt = 80, t60, xp;
     char s[32], *e;
     draw_vbg(VIS_H);
@@ -1333,7 +1367,7 @@ static void draw_riverbero(void)
 }
 static void draw_deja(void)
 {
-    uint32_t c = PG_ACC[PG_DEJA], L = (uint32_t)par[P_DLEN] + 1u, dv = par[P_DEJA], k;
+    uint32_t c = pg_acc(PG_DEJA), L = (uint32_t)par[P_DLEN] + 1u, dv = par[P_DEJA], k;
     int32_t cx = 66, cy = 70, R = 44;
     char s[32], *e;
     draw_vbg(VIS_H);
@@ -1364,7 +1398,7 @@ static void draw_deja(void)
 static int32_t dial_x(int32_t pos8) { return 10 + pos8 * 220 / 25600; }   /* the dial: 0 .. 100 (Q8) to the screen */
 static void draw_radio(void)
 {
-    uint32_t c = PG_ACC[PG_RADIO], i, rr = (fm1_ms * 2654435761u) | 1u;
+    uint32_t c = pg_acc(PG_RADIO), i, rr = (fm1_ms * 2654435761u) | 1u;
     int32_t r = par[P_RADIO], dial = vis_dial, f = r ? vis_found : 0, yb = 92, nx, am = ant_started == 1 ? (int32_t)par[P_ANT] : 0;
     static const uint16_t MCP[5] = {10, 30, 100, 300, 1000};
     static const char *const MCN[5] = {"1", "3", "10", "30", "100"};
@@ -1417,10 +1451,28 @@ static void draw_radio(void)
         vg_text(6, 126, &F_XS, s, 0x8CFFE6, 256);
     } else vg_text(6, 126, &F_XS, s, 0xFF8A70, 256);
 }
+/* ---- 0.7.3: SCHERMO: the colours (the one in use framed), and what INGRANDIMENTO does */
+static void draw_schermo(void)
+{
+    uint32_t i, m = store.scol > 7u ? 0u : store.scol, k;
+    draw_vbg(VIS_H);
+    vg_text(6, 14, &F_SM, "SCHERMO", C_TXT, 256);
+    for (i = 0; i < 8u; i++) {
+        int32_t x = 8 + (int32_t)(i % 4u) * 57, y = 26 + (int32_t)(i / 4u) * 40;
+        if (i == m) vg_rect(x - 2, y - 2, 53, 25, C_TXT, 200);
+        vg_rect(x, y, 49, 21, 0x0B1120, 256);
+        if (i == 0u) for (k = 0; k < 7u; k++) vg_rect(x + 2 + (int32_t)k * 7, y + 3, 5, 15, PG_ACC0[k * 3u], 230);   /* PAGINE: each its own */
+        else if (i == 1u) { uint32_t pc = pcol ? SCOL[pcol - 1u] : 0x4A5570; vg_rect(x + 3, y + 3, 43, 15, pc, 200); }
+        else vg_rect(x + 3, y + 3, 43, 15, SCOL[i - 2u], 230);
+        vg_text_al(x + 24, y + 32, &F_XS, SCOLN[i], i == m ? C_TXT : C_FAINT, 256, 1);
+    }
+    vg_text_al(120, 120, &F_XS, store.zoom_off ? "girando un knob si accende la sua colonna"
+                                               : "girando un knob: nome e valore in grande", C_DIM, 256, 1);
+}
 /* ---- 0.7: ANTENNA: the networks heard, POTENZA and ETERE over time, the threshold */
 static void draw_antenna(void)
 {
-    uint32_t c = PG_ACC[PG_ANT], i, n = 0, mode = par[P_ANT];
+    uint32_t c = pg_acc(PG_ANT), i, n = 0, mode = par[P_ANT];
     int32_t y, gx = 10, gy = 115, gh = 24;
     char s[40], *e;
     draw_vbg(VIS_H);
@@ -1468,7 +1520,7 @@ static void draw_antenna(void)
 static void draw_evento(void)                       /* an event's shape: the inspiral, the wait, the plunge, the merger, the (frozen) ring */
 {
     static int16_t ys[224], yr[224];
-    uint32_t c = PG_ACC[PG_EVT], fus = par[P_FUSM] % 3u, cg = par[P_CONG], inv = par[P_INV], i, w;
+    uint32_t c = pg_acc(PG_EVT), fus = par[P_FUSM] % 3u, cg = par[P_CONG], inv = par[P_INV], i, w;
     int32_t x0 = 8, n = 224, base = 112, h = 74, xi = 84, xw, xm, xf;
     char s[32], *e;
     xw = fus ? 126 : xi;
@@ -1511,7 +1563,7 @@ static void draw_evento(void)                       /* an event's shape: the ins
 }
 static void draw_turing(void)                       /* the register going round, and the notes it chose */
 {
-    uint32_t c = PG_ACC[PG_TUR], L = (uint32_t)par[P_TLEN] + 2u, k, mode = par[P_NOTE] % 3u;
+    uint32_t c = pg_acc(PG_TUR), L = (uint32_t)par[P_TLEN] + 2u, k, mode = par[P_NOTE] % 3u;
     int32_t cx = 56, cy = 72, R = 40;
     char s[32], *e;
     draw_vbg(VIS_H);
@@ -1551,7 +1603,7 @@ static void draw_turing(void)                       /* the register going round,
 }
 static void draw_ritmo(void)                        /* the steps round a circle: the hits (euclid) or two dividers (poly) */
 {
-    uint32_t c = PG_ACC[PG_RIT], mode = par[P_RITMO] % 3u, N = rt_N(), k, flash = rt_hit_t && fm1_ms - rt_hit_t < 160u;
+    uint32_t c = pg_acc(PG_RIT), mode = par[P_RITMO] % 3u, N = rt_N(), k, flash = rt_hit_t && fm1_ms - rt_hit_t < 160u;
     int32_t cx = 66, cy = 70, R = 44;
     char s[32], *e;
     draw_vbg(VIS_H);
@@ -1589,7 +1641,7 @@ static void draw_flash(void)                        /* the page's name, big, a m
     uint32_t i, at = 0;
     for (i = 0; i < NPAGE; i++) if (PG_ORDER[i] == page) at = i;
     vg_rect(0, 0, 240, VIS_H, RGB24(4, 6, 12), 200);
-    vg_text_al(120, 72, page == PG_INT ? &F_TI : &F_XL, PAGE[page], PG_ACC[page], 256, 1);
+    vg_text_al(120, 72, page == PG_INT ? &F_TI : &F_XL, PAGE[page], pg_acc(page), 256, 1);
     vg_text(8, 112, &F_SM, PAGE[PG_ORDER[(at + NPAGE - 1u) % NPAGE]], C_FAINT, 256);
     vg_text_al(232, 112, &F_SM, PAGE[PG_ORDER[(at + 1u) % NPAGE]], C_FAINT, 256, 2);
 }
@@ -1621,6 +1673,7 @@ static void draw_picture(void)
     case PG_TUR: draw_turing(); break;
     case PG_RIT: draw_ritmo(); break;
     case PG_ANT: draw_antenna(); break;
+    case PG_SCR: draw_schermo(); break;
     default: draw_midipic(); break;
     }
     if (t_flash) draw_flash();

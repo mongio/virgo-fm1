@@ -12,7 +12,7 @@ in the catalogue, a detector you can tune like a radio, a long dense reverb with
 > uninstalls over USB; to go back to the stock firmware, reinstall it with the official updater or the
 > [FM-1 Firmware Hub](https://fm1.designburgapps.com). Use at your own risk.
 
-Version **0.7.2**. Sister of [GRANA](https://github.com/mongio/grana-fm1), the granular firmware for the same device.
+Version **0.7.3**. Sister of [GRANA](https://github.com/mongio/grana-fm1), the granular firmware for the same device.
 
 <p align="center"><img src="docs/intro.png" width="240" alt="VIRGO's opening screen"></p>
 <p align="center"><img src="docs/screens.png" width="720" alt="Eight of VIRGO's pages: source, chirp, ringdown, interferometer, reverb, shimmer, radio, déjà vu"></p>
@@ -42,7 +42,7 @@ GRANA back, then install VIRGO from its editor.
   RADIO tunes itself to the networks), MISTA (the ether moves the needle around yours), CERCA (the needle seeks the
   sounding event; the stronger the network, the closer). The listening code comes from Mariotronics.
 - **SINTONIA** glides and turns in tenths when the knob turns slowly; it is also a MOD destination.
-- 0.7.2: the four knobs in one row on the screen, as the FM-1's.
+- 0.7.2: the four knobs in one row on the screen, as the FM-1's. 0.7.3: GLO > SCHERMO (zoom on/off, key light, colours).
 - PLAY lights green. A crash report stays on screen after the restart; the MIDI page counts holes in the audio.
 
 ## The physics inside

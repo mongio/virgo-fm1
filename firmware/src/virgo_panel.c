@@ -191,6 +191,7 @@ static void save_to(uint32_t dst)
     pr[dst].name[11] = 0;
     { uint32_t n = 11u; while (n && (pr[dst].name[n - 1u] == ' ' || !pr[dst].name[n - 1u])) pr[dst].name[--n] = 0; }
     for (k = 0; k < NP; k++) pr[dst].p[k] = par[k];
+    pr[dst].p[NP] = pcol;                           /* 0.7.3: its colour */
     pr[dst].used = 3;
     save_sectors |= 1u << (dst / 16u);
     cur_preset = dst;
@@ -345,13 +346,33 @@ static void midi_value(uint32_t c, char *s)
         else { e = cat(s, "CANALE "); cat_u(e, store.rx - 1u); }
         break;
     case 2: cat(s, learn_on ? "ATTIVO" : learn_sel == 0u ? "CANC. TUTTE" : learn_sel == 1u ? "CANC. ULTIMA" : "SPENTO"); break;
-    default: cat(s, store.key_light == 1u ? "MEZZA" : store.key_light == 2u ? "SPENTA" : "PIENA"); break;
+    default: cat(s, "-"); break;                    /* 0.7.3: LUCE TASTI moved to SCHERMO */
     }
+}
+static void scr_knob(uint32_t c, int32_t d)
+{
+    int32_t n, step = d > 0 ? 1 : -1;
+    if (c == 0u) { store.zoom_off = (uint8_t)(d < 0); settings_touch(); }
+    else if (c == 1u) {
+        n = (int32_t)(store.key_light > 2u ? 0u : store.key_light) + step;
+        store.key_light = (uint8_t)(n < 0 ? 0 : n > 2 ? 2 : n);
+        key_light_apply(); settings_touch();
+    } else if (c == 2u) {
+        n = (int32_t)(store.scol > 7u ? 0u : store.scol) + step;
+        store.scol = (uint8_t)(n < 0 ? 0 : n > 7 ? 7 : n);
+        settings_touch(); goto_page(page);          /* the whole screen in the new colour */
+    } else if (store.scol == 1u) {                  /* the preset's colour: the preset is changed (SAVE keeps it) */
+        n = (int32_t)pcol + step;
+        pcol = (uint8_t)(n < 0 ? 0 : n > 6 ? 6 : n);
+        edited = 1; goto_page(page);
+    }
+    dirty_cells |= 1u << c;
 }
 static void midi_knob(uint32_t c, int32_t d)
 {
     if (c == 0u) { clk_ext = d > 0; store.clk_in = (uint8_t)clk_ext; settings_touch(); }
     else if (c == 1u) { int32_t r = (int32_t)store.rx + d; store.rx = (uint8_t)(r < 0 ? 0 : r > 17 ? 17 : r); settings_touch(); }
+    else if (c == 3u) return;                       /* 0.7.3: (LUCE TASTI is in SCHERMO now) */
     else if (c == 2u) {                             /* 0.6.3: as NeckarGanga, one knob: CANC. TUTTE, CANC. ULTIMA (OCT+ deletes), SPENTO, ATTIVO */
         int32_t n = (int32_t)(learn_on ? 3u : learn_sel) + (d > 0 ? 1 : -1);
         n = n < 0 ? 0 : n > 3 ? 3 : n;
@@ -523,6 +544,7 @@ static void app_setup(void)
     sky_init();
     spec_init();
     for (k = 0; k < NP; k++) par[k] = pr[cur_preset].p[k];
+    pcol = pr[cur_preset].p[NP] > 6u ? 0u : pr[cur_preset].p[NP];   /* 0.7.3 */
     bank_open();
     if (par[P_SND] > nsnd) par[P_SND] = 0;
     clk_ext = store.clk_in & 1u;
@@ -581,7 +603,7 @@ static void app_step(void)
     if (b & (1u << BTN_ENV)) goto_page(page == PG_RUM ? PG_RADIO : page == PG_RADIO ? PG_ANT : PG_RUM);   /* 0.7: ANTENNA */
     if (b & (1u << BTN_LFO)) goto_page(page == PG_MODA ? PG_MODB : page == PG_MODB ? PG_CIELO : PG_MODA);
     if (b & (1u << BTN_SEQ)) goto_page(PG_CAMP);
-    if (b & (1u << BTN_GLO)) goto_page(page == PG_MIX ? PG_MIDI : page == PG_MIDI && GRANA_BT ? PG_BT : PG_MIX);   /* 0.5: AUDIO, MIDI (BT) */
+    if (b & (1u << BTN_GLO)) goto_page(page == PG_MIX ? PG_SCR : page == PG_SCR ? PG_MIDI : page == PG_MIDI && GRANA_BT ? PG_BT : PG_MIX);   /* 0.5: AUDIO, MIDI (BT); 0.7.3 SCHERMO */
     if (b & (1u << BTN_ARP)) goto_page(page == PG_RUN ? PG_DEJA : page == PG_DEJA ? PG_TUR : page == PG_TUR ? PG_RIT : PG_RUN);   /* 0.6 TURING, RITMO */   /* 0.4: RUN, DEJA VU (PLAY: RUN on / off) */
     if (b & (1u << BTN_PLAY)) run_toggle();
     if (b & (1u << BTN_REC)) rec_action();   /* 0.6: A COMANDO, the merger */
@@ -610,6 +632,7 @@ static void app_step(void)
             uint32_t p = pp(page, k);
             if (save_mode) { name_knob(k, d); continue; }
             if (page == PG_MIDI) { midi_knob(k, d); continue; }
+            if (page == PG_SCR) { scr_knob(k, d); continue; }
 #if GRANA_BT
             if (page == PG_BT) { bt_knob(k, d); continue; }
 #endif
@@ -690,7 +713,7 @@ static void app_step(void)
     fm1_led_key(BTN_ENV, page == PG_RUM || page == PG_RADIO || page == PG_ANT);
     fm1_led_key(BTN_LFO, page == PG_CIELO || page == PG_MODA || page == PG_MODB);
     fm1_led_key(BTN_SEQ, page == PG_CAMP);
-    fm1_led_key(BTN_GLO, page == PG_MIX || page == PG_MIDI || page == PG_BT);
+    fm1_led_key(BTN_GLO, page == PG_MIX || page == PG_SCR || page == PG_MIDI || page == PG_BT);
     fm1_led_key(BTN_ARP, page == PG_RUN || page == PG_DEJA || page == PG_TUR || page == PG_RIT || (run_on && par[P_RATE]));
     fm1_led_key(BTN_PLAY, 0);
     fm1_led_play_green(run_on && par[P_RATE] && (fm1_ms >> 9 & 1u), 0);   /* 0.7.1: green, not red */
@@ -727,10 +750,13 @@ static void app_step(void)
         was_saving = save_mode;
     }
     if (!save_mode) {
-        {   /* 0.7.2: the large knob comes and goes: the whole row again */
+        {   /* 0.7.2: the large knob comes and goes: the whole row again; 0.7.3 INGRANDIMENTO NO: a column lit, then not */
             static int pop_was = -1;
+            static uint32_t hot_was;
             int pop = knob_pop();
+            uint32_t hot = knob_hot();
             if (pop != pop_was) { pop_was = pop; dirty_cells = 0xF; }
+            if (hot != hot_was) { dirty_cells |= hot ^ hot_was; hot_was = hot; }
         }
         if (page == PG_MIDI && clk_ext) { static uint32_t t_mc; if (fm1_ms - t_mc > 500u) { t_mc = fm1_ms; dirty_cells |= 1u; } }
         for (k = 0; k < 4u; k++) if (dirty_cells >> k & 1u) { draw_cell(k); dirty_cells &= ~(1u << k); }
