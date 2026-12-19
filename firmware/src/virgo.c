@@ -986,7 +986,7 @@ static struct {
     uint8_t ver, cur, clk_in, clk_out, nlearn, rx, run_on, oct;
     learn_t lr[NLEARN];
     uint8_t bt_auto, bt_mode, bt_dev_ok, bt_dev_rand;
-    uint8_t bt_dev_addr[6], zoom_off, scol;   /* 0.7.3 (were padding, 0): INGRANDIMENTO NO; COLORE 0 PAGINE, 1 PRESET, 2..7 a colour */
+    uint8_t bt_dev_addr[6], klay, scol;      /* 0.7.3 (were padding, 0); 0.7.4 KNOB: 0 GRANDE, 1 FILA, 2 GRIGLIA; COLORE 0 PAGINE, 1 PRESET, 2..7 a colour */
     char bt_dev_name[20];
     uint8_t bt_kept[112];
     uint8_t bt_bonded, bt_ediv[2], key_light;   /* 0.6.3: key_light (was padding, 0): 0 PIENA, 1 MEZZA, 2 SPENTA */

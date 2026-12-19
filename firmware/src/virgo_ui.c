@@ -245,7 +245,7 @@ static const char *const SHORTN[][2] = {
     {"QUANTIT\x83", "QUANT."}, {"VEL. LFO", "VEL.LFO"}, {"FORMA LFO", "FORMA"}, {"TEMPO ECO", "T. ECO"},
     {"SOSPENSIONE", "SOSPENS."}, {"BRILLANZA", "BRILL."}, {"MOVIMENTO", "MOVIM."}, {"PRE-DELAY", "PREDEL."},
     {"LUNGHEZZA", "LUNGH."}, {"DISPERSIONE", "DISPERS."}, {"SELETTIVIT\x83", "SELETT."}, {"COMP/LIMIT", "COMP."},
-    {"ESTENSIONE", "ESTENS."}, {"ROTAZIONE", "ROTAZ."}, {"LISCIATURA", "LISCIAT."}, {"SINTONIA FINE", "FINE"}, {"INGRANDIMENTO", "INGRAND."},
+    {"ESTENSIONE", "ESTENS."}, {"ROTAZIONE", "ROTAZ."}, {"LISCIATURA", "LISCIAT."}, {"SINTONIA FINE", "FINE"}, 
     {"DIVISORE A", "DIV. A"}, {"DIVISORE B", "DIV. B"}, {"SFASAMENTO", "SFASAM."}, {"LUCE TASTI", "LUCE"},
     {"RIVERBERO", "RIVERB."}, {"CODA RIV.", "CODA R."}, {"ALGORITMO", "ALGOR."}, {"FREQUENZA", "FREQ."},
     {"DISTANZA", "DISTAN."}, {"DISTANZE", "DISTAN."}, {"SORGENTE", "SORG."}, {"DIVISORI", "DIVIS."},
@@ -253,12 +253,12 @@ static const char *const SHORTN[][2] = {
     {"ARMONICHE", "ARMON."}, {"PARTENZA", "PARTEN."}};
 /* 0.7.3 GLO > SCHERMO: INGRANDIMENTO, LUCE TASTI (from MIDI), COLORE, the preset's colour */
 static const char *const SCOLN[8] = {"PAGINE", "PRESET", "VERDE", "AMBRA", "GHIACCIO", "ROSSO", "VIOLA", "BIANCO"};
-static const char *const SCR_PN[4] = {"INGRANDIMENTO", "LUCE TASTI", "COLORE", "PRESET"};
+static const char *const SCR_PN[4] = {"KNOB", "LUCE TASTI", "COLORE", "PRESET"};
 static void scr_value(uint32_t c, char *s)
 {
     *s = 0;
     switch (c) {
-    case 0: cat(s, store.zoom_off ? "NO" : "SI"); break;
+    case 0: cat(s, store.klay == 1u ? "FILA" : store.klay == 2u ? "GRIGLIA" : "GRANDE"); break;
     case 1: cat(s, store.key_light == 1u ? "MEZZA" : store.key_light == 2u ? "SPENTA" : "PIENA"); break;
     case 2: cat(s, SCOLN[store.scol > 7u ? 0u : store.scol]); break;
     default: if (store.scol != 1u) cat(s, "-"); else cat(s, pcol ? SCOLN[pcol + 1u] : "PAGINE"); break;
@@ -274,7 +274,7 @@ static int knob_pop(void)                           /* the knob shown in large (
 {
     uint32_t k;
     int32_t last = -1;
-    if (store.zoom_off) return -1;
+    if (store.klay) return -1;                      /* 0.7.4: only with KNOB GRANDE */
     for (k = 0; k < 4u; k++)
         if (t_touch[k] && fm1_ms - t_touch[k] < 1300u && (last < 0 || (int32_t)(t_touch[k] - t_touch[last]) > 0)) last = (int32_t)k;
     return last;
@@ -344,11 +344,24 @@ static void draw_cell(uint32_t c)
         cv_blit(0, CELL_Y);
         return;
     }
+    if (store.klay == 2u) {                         /* 0.7.4 KNOB GRIGLIA: two rows of two, the names whole (as 0.7.1) */
+        uint32_t hot = knob_hot() >> c & 1u;
+        vg_begin(120, 44, 0x070A14);
+        if (hot) vg_rect(0, 0, 120, 44, acc, 18);
+        if (den) draw_gauge(21, 23, num > den ? den : num, den, acc);
+        else vg_ring(21 * 16, 23 * 16, 13 * 16, 24, hi ? acc : 0x1E2740, 256);
+        vg_text(42, 18, vg_text_w(&F_SM, lab) > 76 ? &F_XS : &F_SM, lab, hot ? C_TXT : C_DIM, 256);
+        vg_text(42, 38, vg_fit(s, 76), s, hi ? acc : C_TXT, 256);
+        if (!(c & 1u)) vg_rect(119, 4, 1, 37, 0x141B2B, 256);
+        if (c < 2u) vg_rect(0, 43, 120, 1, 0x141B2B, 256);
+        cv_blit((c & 1u) * 120u, CELL_Y + (c >> 1) * 44u);
+        return;
+    }
     short_name(lab, sh);
     short_value(s);
     vg_begin(60, 88, 0x070A14);
-    if (store.zoom_off && knob_hot() >> c & 1u) vg_rect(0, 0, 60, 88, acc, 30);   /* 0.7.3: the knob being turned, lit */
-    vg_text_al(30, 14, &F_XS, sh, store.zoom_off && knob_hot() >> c & 1u ? C_TXT : C_DIM, 256, 1);
+    if (store.klay && knob_hot() >> c & 1u) vg_rect(0, 0, 60, 88, acc, 30);   /* 0.7.3: the knob being turned, lit */
+    vg_text_al(30, 14, &F_XS, sh, store.klay && knob_hot() >> c & 1u ? C_TXT : C_DIM, 256, 1);
     if (den) draw_gauge(30, 42, num > den ? den : num, den, acc);
     else vg_ring(30 * 16, 42 * 16, 13 * 16, 24, hi ? acc : 0x1E2740, 256);
     vg_text_al(30, 78, vg_text_w(&F_SM, s) <= 58 ? &F_SM : &F_XS, s, hi ? acc : C_TXT, 256, 1);
@@ -1466,8 +1479,8 @@ static void draw_schermo(void)
         else vg_rect(x + 3, y + 3, 43, 15, SCOL[i - 2u], 230);
         vg_text_al(x + 24, y + 32, &F_XS, SCOLN[i], i == m ? C_TXT : C_FAINT, 256, 1);
     }
-    vg_text_al(120, 120, &F_XS, store.zoom_off ? "girando un knob si accende la sua colonna"
-                                               : "girando un knob: nome e valore in grande", C_DIM, 256, 1);
+    vg_text_al(120, 120, &F_XS, store.klay == 1u ? "KNOB FILA: si accende la colonna girata" : store.klay == 2u ? "KNOB GRIGLIA: due file da due (0.7.1)"
+                                                    : "KNOB GRANDE: nome e valore in grande", C_DIM, 256, 1);
 }
 /* ---- 0.7: ANTENNA: the networks heard, POTENZA and ETERE over time, the threshold */
 static void draw_antenna(void)

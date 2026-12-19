@@ -1,4 +1,4 @@
-# Mario Texture's VIRGO 0.7.3 – onde gravitazionali per l'M-VAVE FM-1
+# Mario Texture's VIRGO 0.7.4 – onde gravitazionali per l'M-VAVE FM-1
 
 Firmware synth per l'FM-1: ogni nota è una coalescenza di buchi neri (inspiral → fusione → ringdown), 4 eventi insieme.
 Fratello di [GRANA](https://github.com/mongio/grana-fm1), costruito sullo stesso impianto (Dinghy / Felucca), GPL-3.0.
@@ -46,6 +46,13 @@ poi build/host/virgo build/host/out script.txt (schermi PPM e WAV; build/host/ub
 Preset e impostazioni in 0x93000..0x97000 (libera su FM-1): GRANA (preset a 0x97000, impostazioni a 0xFC000) resta intatto.
 Banca utente condivisa con GRANA a 0x9B000. Codice 154 KB (206 KB con BT), RAM 28,6 KB (39,3 KB), pool 278 KB.
 Carico audio misurato in fm1-emu: 2,1–2,7 ms su 5,8 con 4 eventi e tutti gli effetti.
+
+## Novità 0.7.4 – KNOB: fila o griglia
+
+- SCHERMO, primo knob KNOB (al posto di INGRANDIMENTO): GRANDE (fila, girando un knob nome e valore in grande),
+  FILA (si accende solo la colonna girata), GRIGLIA (due file da due con i nomi interi, come nella 0.7.1).
+- PRESET (quarto knob): girandolo, COLORE passa da solo su PRESET (prima non succedeva niente se COLORE era su un
+  altro valore).
 
 ## Novità 0.7.3 – pagina SCHERMO
 

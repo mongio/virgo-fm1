@@ -352,7 +352,11 @@ static void midi_value(uint32_t c, char *s)
 static void scr_knob(uint32_t c, int32_t d)
 {
     int32_t n, step = d > 0 ? 1 : -1;
-    if (c == 0u) { store.zoom_off = (uint8_t)(d < 0); settings_touch(); }
+    if (c == 0u) {                                  /* 0.7.4 KNOB: GRANDE, FILA, GRIGLIA */
+        n = (int32_t)(store.klay > 2u ? 0u : store.klay) + step;
+        store.klay = (uint8_t)(n < 0 ? 0 : n > 2 ? 2 : n);
+        settings_touch(); goto_page(page);
+    }
     else if (c == 1u) {
         n = (int32_t)(store.key_light > 2u ? 0u : store.key_light) + step;
         store.key_light = (uint8_t)(n < 0 ? 0 : n > 2 ? 2 : n);
@@ -361,10 +365,12 @@ static void scr_knob(uint32_t c, int32_t d)
         n = (int32_t)(store.scol > 7u ? 0u : store.scol) + step;
         store.scol = (uint8_t)(n < 0 ? 0 : n > 7 ? 7 : n);
         settings_touch(); goto_page(page);          /* the whole screen in the new colour */
-    } else if (store.scol == 1u) {                  /* the preset's colour: the preset is changed (SAVE keeps it) */
+    } else {                                        /* the preset's colour: the preset is changed (SAVE keeps it). 0.7.4: COLORE goes to PRESET */
+        if (store.scol != 1u) { store.scol = 1; settings_touch(); step = 0; }
         n = (int32_t)pcol + step;
         pcol = (uint8_t)(n < 0 ? 0 : n > 6 ? 6 : n);
-        edited = 1; goto_page(page);
+        if (step) edited = 1;
+        goto_page(page);
     }
     dirty_cells |= 1u << c;
 }
